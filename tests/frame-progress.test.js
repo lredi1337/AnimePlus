@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const { read } = require('./helpers');
 
-function mount() {
+function mount({ start = 400, readyState = 4, adDuration = 75 } = {}) {
     const dom = new JSDOM('<!doctype html><html><body><video id="main"></video><video id="ad"></video></body></html>', { url: 'https://kodikplayer.com/serial/1/a/720p', runScripts: 'outside-only' });
     const w = dom.window;
     w.eval(read('modules/player/frame/progress.js'));
@@ -14,8 +14,9 @@ function mount() {
         Object.defineProperty(v, 'currentTime', { value: currentTime, configurable: true, writable: true });
         Object.defineProperty(v, 'duration', { value: duration, configurable: true });
     };
-    set(main, 400, 1400);
-    set(ad, 70, 75);
+    set(main, start, 1400);
+    Object.defineProperty(main, 'readyState', { value: readyState, configurable: true, writable: true });
+    set(ad, 70, adDuration);
     const sent = [];
     w.AgFrameProgress.start({
         player: { video: () => main, videos: () => [main, ad] },
@@ -27,7 +28,7 @@ function mount() {
         audioSkip: null
     });
     const progress = () => sent.filter(m => m.type === 'AG_VIDEO_PROGRESS');
-    return { w, main, ad, progress };
+    return { w, main, ad, sent, progress };
 }
 
 test('время серии уходит странице', () => {
@@ -41,4 +42,38 @@ test('реклама длиннее минуты не сообщает ни св
     ad.dispatchEvent(new w.Event('timeupdate'));
     ad.dispatchEvent(new w.Event('ended'));
     assert.deepEqual(progress(), []);
+});
+
+const resumeTo = (w, time) => w.dispatchEvent(new w.MessageEvent('message', { data: { type: 'AG_RESUME', time }, origin: 'https://animego.online' }));
+const tick = (w) => new Promise(r => w.setTimeout(r, 10));
+
+test('место остановки ставится сразу, если у видео уже есть кадр', async () => {
+    const { w, main, sent } = mount({ start: 0, adDuration: 20 });
+    assert.equal(sent.find(m => m.type === 'AG_GET_RESUME').episode, '3');
+    resumeTo(w, 411);
+    await tick(w);
+    assert.equal(main.currentTime, 411);
+});
+
+// Kodik сам запускает серию по первым данным видео: перемотка до них оставляла видео на паузе с вечной загрузкой
+test('место остановки ждёт первых данных видео, чтобы плеер успел запустить серию сам', async () => {
+    const { w, main } = mount({ start: 0, readyState: 1, adDuration: 20 });
+    resumeTo(w, 411);
+    await tick(w);
+    assert.equal(main.currentTime, 0, 'до первых данных видео не перематываем');
+    main.readyState = 4;
+    main.dispatchEvent(new w.Event('loadeddata'));
+    main.dispatchEvent(new w.Event('canplay'));
+    await tick(w);
+    assert.equal(main.currentTime, 411);
+});
+
+test('зритель ушёл дальше, пока видео грузилось: место остановки не перематывает', async () => {
+    const { w, main } = mount({ start: 0, readyState: 1, adDuration: 20 });
+    resumeTo(w, 411);
+    main.currentTime = 30;
+    main.readyState = 4;
+    main.dispatchEvent(new w.Event('canplay'));
+    await tick(w);
+    assert.equal(main.currentTime, 30);
 });

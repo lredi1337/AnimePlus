@@ -1181,14 +1181,14 @@ async function resume(opts) {
         if (!second) return r.failed;
         const two = second.frame.session;
         const resumed = await play(two, (st) => !st.paused && st.d > 300 && st.t >= place - 3);
-        r.check('второй сайт: серия продолжилась с того же места', !!resumed && resumed.t >= place - 3 && resumed.t <= place + 90, { place, video: resumed });
+        r.check('второй сайт: серия продолжилась с того же места и идёт', !!resumed && !resumed.paused && resumed.t >= place - 3 && resumed.t <= place + 90, { place, video: resumed });
         r.check('второй сайт: открыта та же серия', new RegExp(`Серия ${episode}(\\D|$)`).test(await shellText(two, '.sub') || ''), { first: episodeOne, second: await shellText(two, '.sub') });
 
         // Последняя серия: досматриваем до конца настоящего видео
         await pressShell(b, two, '[data-act="episodes"]');
         await wait(900);
         const last = await b.ev(two, `(() => { const eps = [...${SHELL}.querySelectorAll('.panel .ep')]; const e = eps[eps.length - 1]; if (!e) return null; e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { label: e.textContent, count: eps.length, x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
-        if (!last) r.info('оболочка', await b.ev(two, `(() => { const h = document.getElementById('ag-shell'); if (!h) return 'нет оболочки'; const s = h.shadowRoot; return { url: location.href.slice(0, 80), root: s.querySelector('.root').className, shown: h.style.display, bar: [...s.querySelectorAll('.bar button')].map(x => x.dataset.act + ':' + getComputedStyle(x).display), panel: s.querySelector('.panel').className, panelText: s.querySelector('.panel').textContent.slice(0, 200) }; })()`).catch(e => String(e.message)));
+        if (!last) r.info('оболочка', await b.ev(two, `(() => { const h = document.getElementById('ag-shell'); if (!h) return 'нет оболочки'; const s = h.shadowRoot; return { url: location.href.slice(0, 80), root: s.querySelector('.root').className, shown: h.style.display, bar: [...s.querySelectorAll('.bar button')].map(x => x.dataset.act + ':' + getComputedStyle(x).display), panel: s.querySelector('.panel').className, panelText: s.querySelector('.panel').textContent.slice(0, 200), body: document.body.className, videos: [...document.querySelectorAll('video')].map(v => ({ c: v.className, t: Math.round(v.currentTime), d: Math.round(v.duration || 0), p: v.paused, rs: v.readyState })), ad: (() => { const c = document.querySelector('.creative-player'); return c ? { w: c.getBoundingClientRect().width, disp: getComputedStyle(c).display, vis: getComputedStyle(c).visibility, op: getComputedStyle(c).opacity } : null; })(), gate: !!document.querySelector('.preview-confirmation .pc-confirm') }; })()`).catch(e => String(e.message)));
         r.check('список серий открыт', !!last && last.count > 1, last && { count: last.count, last: last.label });
         if (!last) return r.failed;
         await b.clickAt(two, last);
