@@ -165,6 +165,11 @@
     const isDleNavSite = episodes.isDleNavSite;
     const shouldUseLocalNav = episodes.shouldUseLocalNav;
 
+    // Конец рекламы не конец серии: без блокировщика плееры показывают ролики до серии и посреди неё (modules/player/frame/episode-end.js)
+    const AD_CHECK_EVERY_MS = 1000;
+    const episodeEnd = globalThis.AgFrameEpisodeEnd.create({ player, minEpisodeSec: globalThis.AgFrameProgress.MIN_EPISODE_SEC });
+    setInterval(episodeEnd.check, AD_CHECK_EVERY_MS);
+
     // Свои клавиши Kodik перематывает сам: без перехвата нажатие срабатывало дважды, а стрелки уводили на 10-20 секунд.
     // Поэтому слушаем раньше плеера и не отдаём ему ни нажатие, ни отпускание, ни повтор при удержании
     const interceptedKeys = new Set();
@@ -466,6 +471,73 @@
     // Не отметка в разметке: плеер может подменить элемент его копией, и отметка скопируется, а обработчики нет
     const boundVideos = new WeakSet();
 
+    // Серия дошла до конца. Событие ended до других обработчиков не доходит (его гасит handleEndedEvent),
+    // а на последней серии видео останавливается за мгновение до конца, поэтому страница узнаёт о конце отсюда
+    const endBoundVideos = new WeakSet();
+    const bindEpisodeEnd = (v, ownOnEnded) => {
+        if (!v || endBoundVideos.has(v)) return;
+        endBoundVideos.add(v);
+        let endReportedAt = 0;
+        const reportEpisodeEnd = () => {
+            if (!episodeEnd.isEpisodeEnd(v) || Date.now() - endReportedAt < 5000) return;
+            endReportedAt = Date.now();
+            toTop({ type: 'AG_EPISODE_END', episode: getLocalEpisodeData().current, duration: v.duration });
+        };
+
+        let isHandlingEnded = false;
+        const handleEndedEvent = (e) => {
+            // Закончился ролик рекламы: событие нужно самому плееру, чтобы перейти от рекламы к серии
+            if (!episodeEnd.isEpisodeEnd(v)) return;
+            if (e) {
+                try {
+                    e.stopImmediatePropagation();
+                    e.stopPropagation();
+                } catch (err) {}
+            }
+
+            if (isHandlingEnded || episodes.sinceSwitch() < 3000) return;
+            isHandlingEnded = true;
+            reportEpisodeEnd();
+            episodes.markSwitched();
+
+            if (settings.autoNext) {
+                if (shouldUseLocalNav()) {
+                    switchKodikEpisode('next', true);
+                } else {
+                    toTop({ type: 'AG_NAV', dir: 'next' });
+                }
+            }
+
+            setTimeout(() => {
+                isHandlingEnded = false;
+            }, 3000);
+        };
+
+        // Захватываем событие ended на фазе погружения (capture = true),
+        // предотвращая срабатывание дублирующих нативных обработчиков Kodik/Jut-Su
+        v.addEventListener('ended', handleEndedEvent, true);
+        // Свойство заменяем только у видео, где его заменяли всегда. Свой обработчик плеера нужен ему после рекламы
+        if (ownOnEnded) {
+            const nativeOnEnded = v.onended;
+            v.onended = (e) => {
+                if (episodeEnd.isEpisodeEnd(v)) handleEndedEvent(e);
+                else if (typeof nativeOnEnded === 'function') nativeOnEnded.call(v, e);
+            };
+        }
+
+        // Если авто-переход выключен в настройках, блокируем нативные timeupdate редиректы сайта.
+        // Рекламу не держим: остановленный у конца ролик не пустил бы к серии
+        v.addEventListener('timeupdate', () => {
+            if ((!settings.autoNext || (v.duration - v.currentTime <= 0.3 && atLastOwnEpisode())) && v.duration && (v.duration - v.currentTime <= 0.3) && !v.paused && episodeEnd.isEpisodeEnd(v)) {
+                try {
+                    v.pause();
+                    v.currentTime = Math.max(0, v.duration - 0.1);
+                } catch (err) {}
+                reportEpisodeEnd();
+            }
+        }, true);
+    };
+
     const onPlayerChange = () => {
         checkAndClickPlayButton();
 
@@ -492,59 +564,10 @@
             } else if (!isKodik) {
                 setupSmartSkip(v);
             }
-
-            // Серия дошла до конца. Событие ended до других обработчиков не доходит (его гасит handleEndedEvent),
-            // а на последней серии видео останавливается за мгновение до конца, поэтому страница узнаёт о конце отсюда
-            let endReportedAt = 0;
-            const reportEpisodeEnd = () => {
-                if (!(v.duration >= globalThis.AgFrameProgress.MIN_EPISODE_SEC) || Date.now() - endReportedAt < 5000) return;
-                endReportedAt = Date.now();
-                toTop({ type: 'AG_EPISODE_END', episode: getLocalEpisodeData().current, duration: v.duration });
-            };
-
-            let isHandlingEnded = false;
-            const handleEndedEvent = (e) => {
-                if (e) {
-                    try {
-                        e.stopImmediatePropagation();
-                        e.stopPropagation();
-                    } catch (err) {}
-                }
-
-                if (isHandlingEnded || episodes.sinceSwitch() < 3000) return;
-                isHandlingEnded = true;
-                reportEpisodeEnd();
-                episodes.markSwitched();
-
-                if (settings.autoNext) {
-                    if (shouldUseLocalNav()) {
-                        switchKodikEpisode('next', true);
-                    } else {
-                        toTop({ type: 'AG_NAV', dir: 'next' });
-                    }
-                }
-
-                setTimeout(() => {
-                    isHandlingEnded = false;
-                }, 3000);
-            };
-
-            // Захватываем событие ended на фазе погружения (capture = true),
-            // предотвращая срабатывание дублирующих нативных обработчиков Kodik/Jut-Su
-            v.addEventListener('ended', handleEndedEvent, true);
-            v.onended = handleEndedEvent;
-
-            // Если авто-переход выключен в настройках, блокируем нативные timeupdate редиректы сайта
-            v.addEventListener('timeupdate', () => {
-                if ((!settings.autoNext || (v.duration - v.currentTime <= 0.3 && atLastOwnEpisode())) && v.duration && (v.duration - v.currentTime <= 0.3) && !v.paused) {
-                    try {
-                        v.pause();
-                        v.currentTime = Math.max(0, v.duration - 0.1);
-                    } catch (err) {}
-                    reportEpisodeEnd();
-                }
-            }, true);
         }
+        // У Kodik в кадре несколько видео, и рекламный ролик бывает первым: конец серии слушаем у всех, рекламу отсеивает episodeEnd
+        bindEpisodeEnd(v, true);
+        if (isKodik) player.videos().forEach(other => bindEpisodeEnd(other, false));
 
         // Кнопки пропуска других плееров ставятся по шаблону и песню не находят: их не нажимаем
         if (!isKodik) return;

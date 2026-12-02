@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Anime+",
-  "version": "16.5.2",
+  "version": "16.5.3",
   "description": "Все плееры в одной оболочке на AnimeGO, Jut-Su и YummyAnime: смена плеера без перерыва, пропуск опенингов, учёт в Shikimori 🚀",
   "homepage_url": "https://github.com/lredi1337/AnimePlus",
   "minimum_chrome_version": "111",
@@ -296,6 +296,7 @@
         "modules/player/frame/sound.js",
         "modules/player/frame/progress.js",
         "modules/player/frame/episodes.js",
+        "modules/player/frame/episode-end.js",
         "modules/player/frame/voice.js",
         "modules/player/frame/takeover.js",
         "content-player.js"
