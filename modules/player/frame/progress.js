@@ -10,6 +10,7 @@
     const MIN_EPISODE_SEC = 60;
     // Зритель уже сам ушёл дальше — не перематываем
     const RESUME_MAX_START_SEC = 5;
+    const HAVE_CURRENT_DATA = 2;
     const EPISODE_CACHE_MS = 10000;
     const SCAN_DEBOUNCE_MS = 500;
     const SCAN_EVERY_MS = 1000;
@@ -28,9 +29,15 @@
             if (e.data?.type !== 'AG_RESUME' || !link.isParentSiteOrigin(e.origin)) return;
             const v = resumeVideo;
             resumeVideo = null;
-            if (!v || v.currentTime > RESUME_MAX_START_SEC) return;
             const time = Number(e.data.time);
-            if (time > 0 && time < v.duration) v.currentTime = time;
+            if (!v || !(time > 0)) return;
+            const seek = () => {
+                if (v.currentTime <= RESUME_MAX_START_SEC && time < v.duration) v.currentTime = time;
+            };
+            // Kodik запускает серию сам, когда у видео появляются первые данные. Перемотка до них оставляла видео
+            // на паузе с вечной загрузкой, поэтому ждём данных и даём плееру сначала запустить серию
+            if (v.readyState >= HAVE_CURRENT_DATA) seek();
+            else v.addEventListener('canplay', () => setTimeout(seek, 0), { once: true });
         });
 
         const attachProgressReporter = (v) => {
