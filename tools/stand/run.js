@@ -241,9 +241,14 @@ async function smoke(opts) {
         await b.closePage(site);
 
         const title = await openTitle(b, 'https://jut-su.net/47-ataka-titanov-p7.html');
-        const frame = await frameOf(b, /kodik|thealloha|aksor|cdnvideohub|ceramet|aniboom/);
+        // Сайт держит часть плееров скрытыми вкладками: в скрытом кадре оболочка не запускается, проверяем видимый
+        let frame = null;
+        let session = null;
+        for (const t of (await b.targets('iframe')).filter(x => /kodik|thealloha|aksor|cdnvideohub|ceramet|aniboom/.test(x.url))) {
+            const s = await b.attach(t.targetId);
+            if (await b.ev(s, 'innerWidth > 0').catch(() => false)) { frame = t; session = s; break; }
+        }
         if (frame) {
-            const session = await b.attach(frame.targetId);
             let shell = false;
             for (let i = 0; i < 15 && !shell; i++) {
                 await wait(1000);
