@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Поддержка Anime+</title>
-    <meta name="description" content="Напишите разработчикам Anime+: ошибка или идея.">
+    <meta name="description" content="Напишите разработчикам Anime+: ошибка в плеере, на сайте, в Shikimori или идея.">
     <link rel="icon" href="icon.png">
     <!-- Цвета и шрифты те же, что в расширении: файл копируется при сборке из modules/shared/tokens.css -->
     <link rel="stylesheet" href="tokens.css">
@@ -58,6 +58,35 @@
         .result.error { color: var(--ap-danger); }
         .result.ok { color: var(--ap-success); }
 
+        /* Вопросы формы: «что случилось», потом «где» по ответу */
+        .q { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+        .q[hidden], .q-field[hidden], .actions[hidden] { display: none; }
+        .q legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+        .q-options { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 34px;
+            padding: 6px 10px;
+            font-size: var(--ap-fs-md);
+            background: var(--ap-raised);
+            border: 1px solid transparent;
+            border-radius: var(--ap-radius-sm);
+            cursor: pointer;
+        }
+        .chip input { margin: 0; accent-color: var(--ap-accent); cursor: pointer; }
+        .chip span { display: flex; flex-direction: column; }
+        .chip small { color: var(--ap-text-2); font-size: 12px; }
+        .chip:has(input:checked) { border-color: var(--ap-accent); background: color-mix(in srgb, var(--ap-accent) 16%, var(--ap-raised)); }
+        .chip:has(input:focus-visible) { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
+        .q-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+        .q-field { display: flex; flex-direction: column; gap: 4px; color: var(--ap-text-2); font-size: var(--ap-fs-md); }
+        .q-field.wide { flex: 1; min-width: 200px; }
+        .q-field.narrow input { width: 80px; }
+        .q-missing .q-label, .q-missing > legend { color: var(--ap-danger); }
+        .q-field.q-missing > select, .q-field.q-missing > input, .q.q-missing > textarea { border-color: var(--ap-danger); }
+
         .links { margin: 0; padding: 0; list-style: none; }
         .links li + li { margin-top: 6px; }
     </style>
@@ -75,19 +104,34 @@
 
         <section class="card" aria-labelledby="support-title">
             <h2 id="support-title">Написать нам</h2>
-            <p class="hint">Ошибка или идея. Если что-то сломалось, укажите сайт, тайтл и серию.</p>
-            <form class="feedback" id="feedbackForm">
-                <select id="feedbackKind" aria-label="Тип сообщения">
-                    <option value="bug">Ошибка</option>
-                    <option value="idea">Идея</option>
-                </select>
-                <textarea id="feedbackMessage" rows="5" minlength="10" maxlength="2000" required placeholder="Что случилось или что хотелось бы добавить" aria-label="Сообщение"></textarea>
-                <input type="text" id="feedbackContact" maxlength="120" placeholder="Почта или Telegram, если нужен ответ (необязательно)" aria-label="Контакт для ответа">
-                <div class="trap" aria-hidden="true">
-                    <input type="text" id="feedbackWebsite" tabindex="-1" autocomplete="off">
-                </div>
-                <small class="hint">Уйдут только текст и контакт. Если расширение установлено, удобнее написать из него: там можно приложить сведения о его работе.</small>
-                <div class="actions">
+            <p class="hint">Выберите, где ошибка: форма спросит только то, без чего её не найти. Если расширение установлено, удобнее написать из него (кнопка «Напишите нам» в окне расширения): там сайт и тайтл подставятся сами.</p>
+            <form class="feedback" id="feedbackForm" novalidate>
+                <fieldset class="q" data-q="topic">
+                    <legend>Что случилось?</legend>
+                    <div class="q-options" id="quizTopics"></div>
+                </fieldset>
+                <fieldset class="q" data-q="place" hidden>
+                    <legend>Где это было?</legend>
+                    <div class="q-fields">
+                        <label class="q-field" data-field="site"><span class="q-label">Сайт</span><select id="quizSite"></select></label>
+                        <label class="q-field wide" data-field="title"><span class="q-label">Аниме</span><input type="text" id="quizTitle" maxlength="120" placeholder="Название, как на сайте"></label>
+                        <label class="q-field narrow" data-field="episode"><span class="q-label">Серия</span><input type="text" id="quizEpisode" maxlength="20" inputmode="numeric" placeholder="№"></label>
+                    </div>
+                    <div class="q-field" data-field="player">
+                        <span><span class="q-label">Плеер</span> <small class="hint">название написано над видео: «Плеер Kodik»</small></span>
+                        <div class="q-options" id="quizPlayers"></div>
+                    </div>
+                </fieldset>
+                <fieldset class="q" data-q="text" hidden>
+                    <legend id="quizTextTitle">Опишите, что случилось</legend>
+                    <textarea id="feedbackMessage" rows="5" maxlength="1500" aria-labelledby="quizTextTitle"></textarea>
+                    <input type="text" id="feedbackContact" maxlength="120" placeholder="Почта или Telegram, если нужен ответ (необязательно)" aria-label="Контакт для ответа">
+                    <div class="trap" aria-hidden="true">
+                        <input type="text" id="feedbackWebsite" tabindex="-1" autocomplete="off">
+                    </div>
+                    <small class="hint">Уйдут ответы формы, текст и контакт.</small>
+                </fieldset>
+                <div class="actions" id="quizActions" hidden>
                     <button type="submit" class="btn" id="feedbackSend">Отправить</button>
                     <p class="result" id="feedbackResult" role="status"></p>
                 </div>
@@ -104,54 +148,10 @@
         </section>
     </main>
 
-    <script>
-        // Та же отправка, что в настройках расширения (options/options.js), без версии и сведений о работе
-        (() => {
-            const FEEDBACK_URL = 'https://animeplus-timings.ruscadred.workers.dev/v1/feedback';
-            const ERRORS = {
-                limit: 'Слишком много сообщений. Попробуйте через час.',
-                busy: 'Сегодня пришло слишком много сообщений. Попробуйте завтра.',
-                'bad message': 'Сообщение слишком короткое или слишком длинное.'
-            };
-            const $ = (id) => document.getElementById(id);
-            $('feedbackForm').addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const result = $('feedbackResult');
-                result.className = 'result';
-                result.textContent = 'Отправляем...';
-                $('feedbackSend').disabled = true;
-                let error = 'Не удалось отправить. Попробуйте ещё раз чуть позже.';
-                let sent = false;
-                try {
-                    const response = await fetch(FEEDBACK_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            kind: $('feedbackKind').value,
-                            message: $('feedbackMessage').value,
-                            contact: $('feedbackContact').value,
-                            website: $('feedbackWebsite').value
-                        }),
-                        signal: AbortSignal.timeout(15000)
-                    });
-                    const data = await response.json().catch(() => ({}));
-                    sent = response.ok && data.ok === true;
-                    error = ERRORS[data.error] || error;
-                } catch (err) { /* сеть: текст остаётся в форме */ }
-                $('feedbackSend').disabled = false;
-                // При ошибке текст остаётся в форме, чтобы не писать его заново
-                if (sent) {
-                    $('feedbackMessage').value = '';
-                    $('feedbackContact').value = '';
-                    result.classList.add('ok');
-                    result.textContent = 'Спасибо, сообщение отправлено.';
-                } else {
-                    result.classList.add('error');
-                    result.textContent = error;
-                }
-            });
-        })();
-    </script>
+    <!-- Вопросы и список сайтов те же, что в расширении: файлы копирует сборка (.github/workflows/pages.yml) -->
+    <script src="sites.js"></script>
+    <script src="support-quiz.js"></script>
+    <script src="support.js"></script>
 </body>
 
 </html>

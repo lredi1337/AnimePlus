@@ -791,22 +791,150 @@
     document.querySelector('.feedback-diag-text').addEventListener('toggle', showDiag);
     showDiag();
 
-    $('feedbackForm').addEventListener('submit', async (e) => {
+    // Где случилась ошибка: options/support-quiz.js. Что именно случилось, зритель пишет сам
+    const Quiz = window.AgSupportQuiz;
+    const form = $('feedbackForm');
+    const picked = (group) => {
+        const input = form.querySelector(`input[name="${group}"]:checked`);
+        return input ? input.value : '';
+    };
+    const pick = (group, value) => {
+        const input = [...form.querySelectorAll(`input[name="${group}"]`)].find(i => i.value === value);
+        if (input) input.checked = true;
+    };
+    $('quizTopics').replaceChildren(...Quiz.TOPICS.map((topic) => {
+        const chip = document.createElement('label');
+        chip.className = 'chip';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'quiz-topic';
+        input.value = topic.id;
+        const text = document.createElement('span');
+        text.textContent = topic.label;
+        if (topic.note) {
+            const note = document.createElement('small');
+            note.textContent = topic.note;
+            text.append(note);
+        }
+        chip.append(input, text);
+        return chip;
+    }));
+    $('quizPlayers').replaceChildren(...[...Quiz.PLAYERS, Quiz.UNKNOWN_PLAYER].map((value) => {
+        const chip = document.createElement('label');
+        chip.className = 'chip';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'quiz-player';
+        input.value = value;
+        chip.append(input, value);
+        return chip;
+    }));
+    const option = (value, label = value) => {
+        const el = document.createElement('option');
+        el.value = value;
+        el.textContent = label;
+        return el;
+    };
+    $('quizSite').replaceChildren(option('', 'Выберите сайт'), ...(window.AgSites ? window.AgSites.list : []).map(site => option(site.name)), option(Quiz.OTHER_SITE));
+
+    const answers = () => ({
+        topic: picked('quiz-topic'),
+        site: $('quizSite').value,
+        title: $('quizTitle').value,
+        episode: $('quizEpisode').value,
+        player: picked('quiz-player'),
+        text: $('feedbackMessage').value
+    });
+    const FIELD_OF = { site: 'quizSite', title: 'quizTitle', text: 'feedbackMessage' };
+    const markMissing = (gaps) => {
+        for (const el of form.querySelectorAll('.q-missing')) el.classList.remove('q-missing');
+        for (const gap of gaps) {
+            const field = form.querySelector(`[data-field="${gap}"]`) || form.querySelector(`.q[data-q="${gap}"]`);
+            if (field) field.classList.add('q-missing');
+        }
+    };
+    const refresh = () => {
+        const a = answers();
+        const topic = Quiz.byId(a.topic);
+        const place = (topic && topic.place) || {};
+        form.querySelector('.q[data-q="place"]').hidden = !Object.keys(place).length;
+        for (const name of ['site', 'title', 'episode', 'player']) {
+            const field = form.querySelector(`[data-field="${name}"]`);
+            field.hidden = !(name in place);
+            // Необязательное поле подписано, чтобы его не заполняли наугад
+            field.querySelector('span').firstChild.textContent = { site: 'Сайт', title: 'Аниме', episode: 'Серия', player: 'Плеер' }[name] + (place[name] === false ? ' (если есть)' : '') + (name === 'player' ? ' ' : '');
+        }
+        form.querySelector('.q[data-q="text"]').hidden = !topic;
+        $('quizActions').hidden = !topic;
+        $('quizTextTitle').textContent = topic && topic.kind === 'idea' ? 'Ваша идея' : 'Опишите, что случилось';
+        $('feedbackMessage').placeholder = topic ? topic.hint : '';
+        // Подсветка гаснет, как только ответ появился
+        if (form.querySelector('.q-missing')) markMissing(Quiz.missing(a));
+    };
+    form.addEventListener('input', refresh);
+    form.addEventListener('change', refresh);
+    refresh();
+
+    // Окно расширения передаёт в адресе, что было открыто: сайт, тайтл и серию. Зритель их только проверяет
+    const fillPlace = async () => {
+        const params = new URLSearchParams(location.search);
+        const site = window.AgSites && params.get('site') ? window.AgSites.byId(params.get('site')) : null;
+        let stored = {};
+        try { stored = await chrome.storage.local.get(['ag_watch_history', 'ag_player_choice']); } catch (err) {}
+        const history = Array.isArray(stored && stored.ag_watch_history) ? stored.ag_watch_history : [];
+        $('quizTitles').replaceChildren(...history.map(h => h && (h.russian || h.name)).filter(Boolean).map(title => option(title, '')));
+        if (!site) return;
+        $('quizSite').value = site.name;
+        $('quizTitle').value = (params.get('title') || '').slice(0, 120);
+        $('quizEpisode').value = (params.get('ep') || '').slice(0, 20);
+        // Плеер, который зритель выбрал на этом сайте; без выбора расширение включает Kodik, на AnimeVost свой плеер
+        const choice = stored && stored.ag_player_choice && stored.ag_player_choice[site.id];
+        const player = Quiz.PLAYERS.find(p => choice && p.toLowerCase() === String(choice).toLowerCase().replace(/^плеер\s*/, ''))
+            || (site.platform === 'vost' ? 'AnimeVost' : 'Kodik');
+        pick('quiz-player', player);
+        $('quizPlaceNote').hidden = false;
+        // Со страницы тайтла пишут чаще всего про плеер: зритель может выбрать другое
+        if (!picked('quiz-topic')) pick('quiz-topic', params.get('title') ? 'player' : 'site');
+        refresh();
+        if (location.hash === '#support') $('feedbackMessage').focus({ preventScroll: true });
+    };
+    fillPlace();
+
+    // После отправки форма готова к новому письму: ответы «где» остаются, их обычно не меняют
+    const resetQuiz = () => {
+        for (const id of ['feedbackMessage', 'feedbackContact']) $(id).value = '';
+        markMissing([]);
+    };
+
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const result = $('feedbackResult');
         result.classList.remove('error');
+        const gaps = Quiz.missing(answers());
+        if (gaps.length) {
+            markMissing(gaps);
+            result.classList.add('error');
+            result.textContent = gaps.length === 1 && gaps[0] === 'text'
+                ? `Опишите, что случилось, хотя бы ${Quiz.MIN_TEXT} знаков.`
+                : 'Заполните отмеченные поля: без них ошибку не найти.';
+            const field = FIELD_OF[gaps[0]] ? $(FIELD_OF[gaps[0]]) : form.querySelector(`[data-field="${gaps[0]}"] input, .q[data-q="${gaps[0]}"] input`);
+            field.scrollIntoView({ block: 'center' });
+            field.focus({ preventScroll: true });
+            return;
+        }
         result.textContent = 'Отправляем...';
         $('feedbackSend').disabled = true;
         let error = 'Не удалось отправить. Попробуйте ещё раз чуть позже.';
         let sent = false;
         const diag = $('feedbackDiag').checked ? await diagText() : '';
+        const { kind, message } = Quiz.compose(answers());
         try {
             const response = await fetch(FEEDBACK_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    kind: $('feedbackKind').value,
-                    message: $('feedbackMessage').value,
+                    kind,
+                    message,
                     contact: $('feedbackContact').value,
                     website: $('feedbackWebsite').value,
                     version,
@@ -819,10 +947,9 @@
             error = FEEDBACK_ERRORS[data.error] || error;
         } catch (err) {}
         $('feedbackSend').disabled = false;
-        // При ошибке текст остаётся в форме, чтобы не писать его заново
+        // При ошибке ответы остаются в форме, чтобы не отвечать заново
         if (sent) {
-            $('feedbackMessage').value = '';
-            $('feedbackContact').value = '';
+            resetQuiz();
             result.textContent = 'Спасибо, сообщение отправлено.';
         } else {
             result.classList.add('error');
@@ -845,8 +972,8 @@
             else link.removeAttribute('aria-current');
         }
         window.scrollTo(0, 0);
-        // Ссылка «Написать» сразу ставит курсор в сообщение
-        if (location.hash === '#support') $('feedbackMessage').focus({ preventScroll: true });
+        // Ссылка «Написать» сразу ставит курсор на первый вопрос (а если всё подставлено, в описание: fillPlace)
+        if (location.hash === '#support') (picked('quiz-topic') ? $('feedbackMessage') : $('quizTopics').querySelector('input')).focus({ preventScroll: true });
     };
     window.addEventListener('hashchange', () => showPane(paneOf(location.hash)));
     // Повторное нажатие «Написать» при том же адресе hashchange не даёт

@@ -130,6 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Active Tab Check & Portal State ---
     let activeTab = null;
     let currentSite = null; // запись из AgSites для активной вкладки
+    let pageInfo = null; // тайтл и серия на открытой странице: их подставляет форма поддержки
     chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
         activeTab = tabs[0];
         // Новые адреса переехавших сайтов, которые зритель уже разрешил
@@ -161,6 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
 
+                pageInfo = response;
                 if (response.title) {
                     const header = document.getElementById('anime-info-header');
                     if (header) {
@@ -351,7 +353,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btnSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
     document.getElementById('btn-support').addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#support') });
+        // Форма поддержки сразу знает, где зритель был: сайт, тайтл и серию остаётся проверить
+        const query = new URLSearchParams(Object.entries({
+            site: currentSite && currentSite.id,
+            title: pageInfo && pageInfo.title,
+            ep: pageInfo && pageInfo.title && pageInfo.episode
+        }).filter(([, v]) => v)).toString();
+        chrome.tabs.create({ url: chrome.runtime.getURL(`options/options.html${query ? `?${query}` : ''}#support`) });
     });
 
     // --- Footer Links ---
