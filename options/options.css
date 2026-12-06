@@ -329,7 +329,7 @@ a.btn {
 .q-field.narrow input { width: 80px; }
 .q-field .hint { font-weight: 400; }
 .q-missing > span, .q-missing > legend { color: var(--ap-danger); }
-.q-missing > select, .q-missing > input, .q-missing > textarea { border-color: var(--ap-danger); }
+.q-field.q-missing > select, .q-field.q-missing > input, .q.q-missing > textarea { border-color: var(--ap-danger); }
 .q .q-note { margin: 0; }
 
 /* Поле-ловушка для ботов: зритель его не видит */

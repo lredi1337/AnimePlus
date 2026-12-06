@@ -13,6 +13,8 @@ on:
       - pages/**
       - .github/workflows/pages.yml
       - modules/shared/tokens.css
+      - modules/shared/sites.js
+      - options/support-quiz.js
       - icons/icon128.png
   workflow_dispatch:
 
@@ -42,6 +44,11 @@ jobs:
         run: |
           cp modules/shared/tokens.css pages/tokens.css
           cp icons/icon128.png pages/icon.png
+      # Форма поддержки задаёт те же вопросы, что в расширении
+      - name: Вопросы формы поддержки
+        run: |
+          cp options/support-quiz.js pages/support-quiz.js
+          cp modules/shared/sites.js pages/sites.js
       - uses: actions/configure-pages@v5
       - uses: actions/jekyll-build-pages@v1
         with:
