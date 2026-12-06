@@ -312,6 +312,37 @@ a.btn {
 .feedback textarea:focus { border-color: var(--ap-accent); }
 .feedback .hint { margin: 0; }
 
+/* Форма поддержки вопросами: номера идут только по видимым вопросам */
+.quiz { gap: 14px; counter-reset: q; }
+.q { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; counter-increment: q; }
+.q[hidden] { display: none; }
+.q legend { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 0; color: var(--ap-text); font-weight: 600; }
+.q legend::before {
+    content: counter(q);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+    color: var(--ap-text-2);
+    background: var(--ap-raised);
+    border-radius: 50%;
+}
+.q.q-missing legend::before { color: #fff; background: var(--ap-danger); }
+.q-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.q-options .chip { height: auto; min-height: 32px; padding: 6px 10px; border: var(--ap-bw, 1px) solid transparent; }
+.q-options .chip:has(input:checked) { border-color: var(--ap-accent); background: color-mix(in srgb, var(--ap-accent) 16%, var(--ap-raised)); }
+.q-options .chip:has(input:focus-visible) { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
+.q-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.q-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--ap-fs-md); color: var(--ap-text-2); }
+.q-field[hidden] { display: none; }
+.q-field.wide { flex: 1; min-width: 200px; }
+.q-field.narrow input { width: 80px; }
+.q-field .hint { font-weight: 400; }
+.q-field.q-missing > span, .q-field.q-missing > select, .q-field.q-missing > input { color: var(--ap-danger); border-color: var(--ap-danger); }
+.q .q-note { margin: 0; }
+
 /* Поле-ловушка для ботов: зритель его не видит */
 .feedback-diag { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .feedback-diag-text summary { cursor: pointer; }
