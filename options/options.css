@@ -321,6 +321,8 @@ a.btn {
 .q-options .chip { height: auto; min-height: 32px; padding: 6px 10px; border: var(--ap-bw, 1px) solid transparent; }
 .q-options .chip:has(input:checked) { border-color: var(--ap-accent); background: color-mix(in srgb, var(--ap-accent) 16%, var(--ap-raised)); }
 .q-options .chip:has(input:focus-visible) { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
+.topics .chip span { display: flex; flex-direction: column; }
+.topics .chip small { color: var(--ap-text-2); font-size: 12px; }
 .q-fields { display: flex; flex-wrap: wrap; gap: 8px; }
 .q-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--ap-fs-md); color: var(--ap-text-2); }
 .q-field.wide { flex: 1; min-width: 200px; }

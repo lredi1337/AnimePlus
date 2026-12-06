@@ -4,31 +4,38 @@ const assert = require('node:assert/strict');
 const { read } = require('./helpers');
 const Quiz = require('../options/support-quiz.js');
 
-const full = { kind: 'bug', site: 'AnimeGO', title: 'Фрирен', episode: '3', player: 'Kodik', text: 'Пишет «ошибка воспроизведения»' };
+const full = { topic: 'player', site: 'AnimeGO', title: 'Фрирен', episode: '3', player: 'Kodik', text: 'Пишет «ошибка воспроизведения»' };
 
-test('ошибке нужны сайт, тайтл, плеер и описание; серия необязательна', () => {
-    assert.deepEqual(Quiz.missing({ kind: 'bug' }), ['site', 'title', 'player', 'text']);
+test('без выбора «что случилось» отправлять нечего', () => {
+    assert.deepEqual(Quiz.missing({ text: 'Что-то не работает совсем' }), ['topic']);
+});
+
+test('ошибке в плеере нужны сайт, тайтл, плеер и описание; серия необязательна', () => {
+    assert.deepEqual(Quiz.missing({ topic: 'player' }), ['site', 'title', 'player', 'text']);
     assert.deepEqual(Quiz.missing(full), []);
     assert.deepEqual(Quiz.missing({ ...full, episode: '' }), []);
     assert.deepEqual(Quiz.missing({ ...full, title: '   ', text: 'не работ' }), ['title', 'text']);
 });
 
-test('не на сайте тайтл и плеер не спрашиваются и в письмо не попадают', () => {
-    const a = { kind: 'bug', site: Quiz.NO_SITE, title: 'Фрирен', player: 'Kodik', text: 'Расписание пустое' };
-    assert.deepEqual(Quiz.missing({ ...a, title: '', player: '' }), []);
-    assert.equal(Quiz.compose(a).message, `${Quiz.NO_SITE}\nСайт: ${Quiz.NO_SITE}\n\nРасписание пустое`);
+test('у остальных мест спрашивается только своё', () => {
+    assert.deepEqual(Quiz.missing({ topic: 'site', text: 'Поиск ничего не находит' }), ['site']);
+    assert.deepEqual(Quiz.missing({ topic: 'site', site: 'Jut-Su', text: 'Поиск ничего не находит' }), []);
+    assert.deepEqual(Quiz.missing({ topic: 'shiki', text: 'Серии не отмечаются' }), []);
+    assert.deepEqual(Quiz.missing({ topic: 'ext', text: 'Расписание пустое' }), []);
+    // Что осталось в скрытых полях, в письмо не попадает
+    assert.equal(Quiz.compose({ ...full, topic: 'ext', text: 'Расписание пустое' }).message, 'Окно расширения, расписание, настройки\n\nРасписание пустое');
+    assert.equal(Quiz.compose({ ...full, topic: 'site' }).message, 'Ошибка на сайте · AnimeGO · Фрирен\nСайт: AnimeGO\nТайтл: Фрирен\n\nПишет «ошибка воспроизведения»');
 });
 
 test('идее нужен только текст, уходит без анкеты', () => {
-    assert.deepEqual(Quiz.missing({ kind: 'idea', text: 'коротко' }), ['text']);
-    assert.deepEqual(Quiz.missing({ kind: 'idea', text: 'Хочу тёмную тему для расписания' }), []);
-    assert.deepEqual(Quiz.compose({ kind: 'idea', text: ' Хочу тёмную тему \r\nдля расписания ', site: 'Jut-Su' }), { kind: 'idea', message: 'Хочу тёмную тему \nдля расписания' });
+    assert.deepEqual(Quiz.missing({ topic: 'idea', text: 'коротко' }), ['text']);
+    assert.deepEqual(Quiz.compose({ topic: 'idea', text: ' Хочу тёмную тему \r\nдля расписания ', site: 'Jut-Su' }), { kind: 'idea', message: 'Хочу тёмную тему \nдля расписания' });
 });
 
-test('письмо: «где» в теме и по строке, текст зрителя в конце', () => {
+test('письмо: место в теме и по строке, текст зрителя в конце', () => {
     assert.deepEqual(Quiz.compose(full), {
         kind: 'bug',
-        message: 'AnimeGO · Фрирен\nСайт: AnimeGO\nТайтл: Фрирен\nСерия: 3\nПлеер: Kodik\n\nПишет «ошибка воспроизведения»'
+        message: 'Ошибка в плеере · AnimeGO · Фрирен\nСайт: AnimeGO\nТайтл: Фрирен\nСерия: 3\nПлеер: Kodik\n\nПишет «ошибка воспроизведения»'
     });
 });
 

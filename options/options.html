@@ -189,13 +189,13 @@
             <div class="pane" data-pane="help">
                 <section class="card" id="support" aria-labelledby="support-title">
                     <h2 id="support-title">Написать нам</h2>
-                    <p class="hint">Ошибка или идея. Если что-то сломалось, укажите, где это было: без этого ошибку не найти.</p>
+                    <p class="hint">Выберите, где ошибка: форма спросит только то, без чего её не найти.</p>
                     <form class="feedback quiz" id="feedbackForm" novalidate>
-                        <div class="q-options" role="radiogroup" aria-label="Тип сообщения">
-                            <label class="chip"><input type="radio" name="quiz-kind" value="bug" checked> Ошибка</label>
-                            <label class="chip"><input type="radio" name="quiz-kind" value="idea"> Идея</label>
-                        </div>
-                        <fieldset class="q" data-q="place">
+                        <fieldset class="q" data-q="topic">
+                            <legend>Что случилось?</legend>
+                            <div class="q-options topics" id="quizTopics"></div>
+                        </fieldset>
+                        <fieldset class="q" data-q="place" hidden>
                             <legend>Где это было?</legend>
                             <p class="hint q-note" id="quizPlaceNote" hidden>Подставили со страницы, которая была открыта. Проверьте.</p>
                             <div class="q-fields">
@@ -209,8 +209,8 @@
                                 <div class="q-options" id="quizPlayers"></div>
                             </div>
                         </fieldset>
-                        <fieldset class="q" data-q="text">
-                            <legend id="quizTextTitle">Что случилось?</legend>
+                        <fieldset class="q" data-q="text" hidden>
+                            <legend id="quizTextTitle">Опишите, что случилось</legend>
                             <textarea id="feedbackMessage" rows="5" maxlength="1500" aria-labelledby="quizTextTitle"></textarea>
                             <input type="text" id="feedbackContact" maxlength="120" placeholder="Почта или Telegram, если нужен ответ (необязательно)" aria-label="Контакт для ответа">
                             <div class="feedback-trap" aria-hidden="true">
@@ -223,7 +223,7 @@
                             </details>
                             <small class="hint">Уйдут сайт, тайтл, серия и плеер, текст, контакт, версия расширения и, если отмечено, браузер и недавние сбои. Адреса страниц не отправляются.</small>
                         </fieldset>
-                        <div class="actions">
+                        <div class="actions" id="quizActions" hidden>
                             <button type="submit" class="btn" id="feedbackSend">Отправить</button>
                             <p class="feedback-result" id="feedbackResult" role="status"></p>
                         </div>

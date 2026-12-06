@@ -219,11 +219,11 @@ test('разделы: открыт один, выбор записан в адр
         assert.deepEqual(shown(), [pane], hash);
         assert.equal(current(), pane, hash);
     }
-    // Ссылка из окна расширения ведёт на форму и ставит курсор в описание
+    // Ссылка из окна расширения ведёт на форму и ставит курсор на первый вопрос
     w.location.hash = '#support';
     w.dispatchEvent(new w.HashChangeEvent('hashchange'));
     assert.deepEqual(shown(), ['help']);
-    assert.equal(doc.activeElement.id, 'feedbackMessage');
+    assert.equal(doc.activeElement.name, 'quiz-topic');
     // Каждый раздел есть в меню
     assert.deepEqual([...doc.querySelectorAll('.nav-item')].map(a => a.dataset.pane), [...doc.querySelectorAll('.pane')].map(p => p.dataset.pane));
     w.close();
@@ -293,7 +293,7 @@ async function submitFeedback(respond) {
         calls.push({ url, body: JSON.parse(options.body) });
         return respond();
     };
-    choose(w, doc, 'quiz-kind', 'idea');
+    choose(w, doc, 'quiz-topic', 'idea');
     type(w, doc, 'feedbackMessage', 'Хочу тёмную тему для расписания');
     type(w, doc, 'feedbackContact', '@viewer');
     submit(w, doc);
@@ -319,27 +319,32 @@ test('форма поддержки: отправляет сообщение, в
     w.close();
 });
 
-test('форма поддержки: у ошибки спрашивается, где она, у идеи нет', async () => {
+test('форма поддержки: сначала вопрос «что случилось», поля «где» по ответу', async () => {
     const { w, doc } = await openPage({});
     const place = doc.querySelector('.q[data-q="place"]');
-    assert.equal(doc.querySelector('input[name="quiz-kind"]:checked').value, 'bug', 'по умолчанию ошибка');
-    assert.equal(place.hidden, false);
-    choose(w, doc, 'quiz-kind', 'idea');
+    const fields = () => [...doc.querySelectorAll('[data-field]')].filter(f => !f.hidden).map(f => f.dataset.field);
     assert.equal(place.hidden, true);
-    choose(w, doc, 'quiz-kind', 'bug');
-    // Ошибка не на сайте: тайтл и плеер не нужны
-    doc.getElementById('quizSite').value = 'Не на сайте';
-    doc.getElementById('quizSite').dispatchEvent(new w.Event('change', { bubbles: true }));
-    assert.equal(doc.querySelector('[data-field="title"]').hidden, true);
-    assert.equal(doc.querySelector('[data-field="player"]').hidden, true);
+    assert.equal(doc.getElementById('quizActions').hidden, true, 'отправить нечего, пока ничего не выбрано');
+    assert.equal(doc.querySelectorAll('input[name="quiz-topic"]').length, 5, 'вариантов немного');
+    choose(w, doc, 'quiz-topic', 'player');
+    assert.deepEqual(fields(), ['site', 'title', 'episode', 'player']);
+    choose(w, doc, 'quiz-topic', 'site');
+    assert.deepEqual(fields(), ['site', 'title']);
+    assert.match(doc.querySelector('[data-field="title"] span').textContent, /если есть/);
+    choose(w, doc, 'quiz-topic', 'ext');
+    assert.equal(place.hidden, true);
+    assert.equal(doc.querySelector('.q[data-q="text"]').hidden, false);
+    choose(w, doc, 'quiz-topic', 'idea');
+    assert.equal(place.hidden, true);
     w.close();
 });
 
-test('форма поддержки: ошибку без места не отправить, недостающее подсвечено', async () => {
+test('форма поддержки: ошибку в плеере без места не отправить, недостающее подсвечено', async () => {
     // Раздел «Помощь» открыт: в скрытом разделе курсор не ставится
     const { w, doc } = await openPage({}, { search: '#support' });
     const calls = [];
     w.fetch = async () => { calls.push(1); return reply(200, { ok: true })(); };
+    choose(w, doc, 'quiz-topic', 'player');
     type(w, doc, 'feedbackMessage', 'Не пропускает опенинг');
     submit(w, doc);
     await tick();
@@ -368,13 +373,14 @@ test('форма поддержки: из окна расширения сайт
     assert.equal(doc.querySelector('input[name="quiz-player"]:checked').value, 'Alloha');
     assert.equal(doc.getElementById('quizPlaceNote').hidden, false);
     assert.deepEqual([...doc.querySelectorAll('#quizTitles option')].map(o => o.value), ['Фрирен'], 'недавние тайтлы в подсказках');
+    assert.equal(doc.querySelector('input[name="quiz-topic"]:checked').value, 'player', 'со страницы тайтла сразу «ошибка в плеере»');
 
     type(w, doc, 'feedbackMessage', 'Пропустило не опенинг, а начало серии');
     submit(w, doc);
     await tick();
     assert.equal(calls.length, 1);
     assert.equal(calls[0].kind, 'bug');
-    assert.equal(calls[0].message, 'Jut-Su · Наруто\nСайт: Jut-Su\nТайтл: Наруто\nСерия: 5\nПлеер: Alloha\n\nПропустило не опенинг, а начало серии');
+    assert.equal(calls[0].message, 'Ошибка в плеере · Jut-Su · Наруто\nСайт: Jut-Su\nТайтл: Наруто\nСерия: 5\nПлеер: Alloha\n\nПропустило не опенинг, а начало серии');
     w.close();
 });
 
@@ -385,7 +391,7 @@ test('форма поддержки: сведения о работе отпра
         const calls = [];
         w.fetch = async (url, options) => { calls.push(JSON.parse(options.body)); return reply(200, { ok: true })(); };
         doc.getElementById('feedbackDiag').checked = checked;
-        choose(w, doc, 'quiz-kind', 'idea');
+        choose(w, doc, 'quiz-topic', 'idea');
         type(w, doc, 'feedbackMessage', 'Хочу тёмную тему для расписания');
         submit(w, doc);
         await tick();
