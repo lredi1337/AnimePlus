@@ -50,3 +50,16 @@ test('плееры формы те же, что знает оболочка пл
     const names = [...read('modules/player/adapters.js').matchAll(/^\s{8}name: '([^']+)'/gm)].map(m => m[1]);
     assert.deepEqual([...Quiz.PLAYERS].sort(), [...new Set(names)].sort());
 });
+
+// Письмо без личных данных может попасть в «Что исправлено» (options/fix-tree.js). Кто против, ставит отметку,
+// и разработчик видит её в конце письма
+test('отметка «не публиковать» видна в конце письма, без неё письмо прежнее', () => {
+    assert.match(Quiz.compose({ ...full, private: true }).message, /\n\nНе публиковать в «Что исправлено»$/);
+    assert.equal(Quiz.compose({ ...full, private: false }).message, Quiz.compose(full).message);
+    const idea = Quiz.compose({ topic: 'idea', text: 'Хочу тёмную тему', private: true });
+    assert.equal(idea.message, 'Хочу тёмную тему\n\nНе публиковать в «Что исправлено»');
+    const long = 'я'.repeat(5000);
+    const { message } = Quiz.compose({ ...full, title: long, site: long, text: long, private: true });
+    assert.ok(message.length <= 2000);
+    assert.match(message, /Не публиковать/, 'отметка не обрезается лимитом');
+});

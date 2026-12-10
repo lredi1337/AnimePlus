@@ -44,6 +44,8 @@
     const MAX_TEXT = 1500;
     const MAX_FIELD = 120;
     const MAX_MESSAGE = 2000;
+    // Письма без личных данных разработчик показывает в «Что исправлено» (options/fix-tree.js). Кто против, ставит отметку
+    const PRIVATE = 'Не публиковать в «Что исправлено»';
 
     const byId = (id) => TOPICS.find(t => t.id === id) || null;
     const clean = (value, max = MAX_FIELD) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -63,8 +65,10 @@
     /** Письмо: первая строка идёт в тему, ниже «где», в конце текст зрителя */
     function compose(answers) {
         const a = answers || {};
+        // Отметка в самом конце и не обрезается лимитом
+        const tail = a.private ? `\n\n${PRIVATE}` : '';
         const topic = byId(a.topic);
-        if (!topic || topic.kind === 'idea') return { kind: 'idea', message: text(a) };
+        if (!topic || topic.kind === 'idea') return { kind: 'idea', message: text(a) + tail };
         const place = topic.place || {};
         const value = (name, max) => (name in place ? clean(a[name], max) : '');
         const rows = [
@@ -75,10 +79,10 @@
         ].filter(([, v]) => v);
         const head = [topic.label, value('site'), value('title')].filter(Boolean).join(' · ');
         const lines = [head, ...rows.map(([k, v]) => `${k}: ${v}`), '', text(a)];
-        return { kind: 'bug', message: lines.join('\n').slice(0, MAX_MESSAGE) };
+        return { kind: 'bug', message: lines.join('\n').slice(0, MAX_MESSAGE - tail.length) + tail };
     }
 
-    const api = { TOPICS, PLAYERS, UNKNOWN_PLAYER, OTHER_SITE, MIN_TEXT, MAX_TEXT, byId, missing, compose };
+    const api = { TOPICS, PLAYERS, UNKNOWN_PLAYER, OTHER_SITE, MIN_TEXT, MAX_TEXT, PRIVATE, byId, missing, compose };
     root.AgSupportQuiz = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

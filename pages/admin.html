@@ -83,14 +83,14 @@
                     <label class="wide">Заголовок (виден в списке)<input type="text" id="newTitle" maxlength="120" required placeholder="Серия перематывается на две вперёд"></label>
                     <label class="wide">Что прислал зритель, коротко своими словами (необязательно)<textarea id="newReport" maxlength="1500"></textarea></label>
                     <div class="wide">
-                        <p class="warn">Перед загрузкой закрасьте на скриншоте почту, имя, ник и всё личное: картинку увидят все.</p>
+                        <p class="warn">Перед загрузкой закрасьте на скриншоте почту, имя, ник и всё личное: картинку увидят все. Письма с пометкой «Не публиковать в «Что исправлено»» в конце не выкладывайте.</p>
                     </div>
                     <div class="wide drop" id="drop" tabindex="0" role="button" aria-label="Скриншот письма">
                         <span id="dropText">Скриншот письма: нажмите, перетащите файл или вставьте Ctrl+V</span>
                         <img id="dropPreview" alt="" hidden>
                     </div>
                     <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
-                    <label class="wide check" id="shotCheckLabel" hidden><input type="checkbox" id="shotChecked"> Личные данные на скриншоте закрашены</label>
+                    <label class="wide check" id="shotCheckLabel" hidden><input type="checkbox" id="shotChecked"> Личные данные закрашены, пометки «Не публиковать» в письме нет</label>
                     <label class="wide">Что сделано (видят зрители)<textarea id="newText" maxlength="1500" placeholder="Переход на соседнюю серию теперь всегда ровно на одну"></textarea></label>
                     <label>Версия, где исправлено<input type="text" id="newVersion" maxlength="11" placeholder="16.6.1"></label>
                     <label class="check" style="align-self: end"><input type="checkbox" id="newHidden"> Черновик: зрители не видят</label>

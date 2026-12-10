@@ -87,3 +87,15 @@ test('страница поддержки: без места ошибка не �
     assert.match(doc.getElementById('feedbackResult').textContent, /отправлено/);
     w.close();
 });
+
+test('страница поддержки: то же предупреждение о публикации и отметка «не публиковать»', async () => {
+    const { w, doc, calls } = openPage();
+    assert.match(doc.getElementById('feedbackForm').textContent, /без почты, имени и ника/);
+    choose(w, doc, 'quiz-topic', 'idea');
+    set(w, doc, 'feedbackMessage', 'Хочу тёмную тему для расписания');
+    doc.getElementById('feedbackPrivate').checked = true;
+    submit(w, doc);
+    await tick();
+    assert.match(calls[0].body.message, /Не публиковать/);
+    w.close();
+});

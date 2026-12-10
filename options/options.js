@@ -844,7 +844,8 @@
         title: $('quizTitle').value,
         episode: $('quizEpisode').value,
         player: picked('quiz-player'),
-        text: $('feedbackMessage').value
+        text: $('feedbackMessage').value,
+        private: $('feedbackPrivate').checked
     });
     const FIELD_OF = { site: 'quizSite', title: 'quizTitle', text: 'feedbackMessage' };
     const markMissing = (gaps) => {
@@ -904,6 +905,7 @@
     // После отправки форма готова к новому письму: ответы «где» остаются, их обычно не меняют
     const resetQuiz = () => {
         for (const id of ['feedbackMessage', 'feedbackContact']) $(id).value = '';
+        $('feedbackPrivate').checked = false;
         markMissing([]);
     };
 

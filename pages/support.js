@@ -54,7 +54,8 @@
         title: $('quizTitle').value,
         episode: $('quizEpisode').value,
         player: picked('quiz-player'),
-        text: $('feedbackMessage').value
+        text: $('feedbackMessage').value,
+        private: $('feedbackPrivate').checked
     });
     const LABELS = { site: 'Сайт', title: 'Аниме', episode: 'Серия', player: 'Плеер' };
     const FIELD_OF = { site: 'quizSite', title: 'quizTitle', text: 'feedbackMessage' };
@@ -126,6 +127,7 @@
         if (sent) {
             $('feedbackMessage').value = '';
             $('feedbackContact').value = '';
+            $('feedbackPrivate').checked = false;
             markMissing([]);
             result.classList.add('ok');
             result.textContent = 'Спасибо, сообщение отправлено.';

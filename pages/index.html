@@ -33,6 +33,7 @@
         input[type="text"]:focus, select:focus, textarea:focus { border-color: var(--ap-accent); }
 
         /* Поле-ловушка для ботов: человек его не видит */
+        .check { display: flex; align-items: center; gap: 8px; font-size: var(--ap-fs-md); cursor: pointer; }
         .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
         small.hint { margin: 0; font-size: var(--ap-fs-sm); }
@@ -131,6 +132,8 @@
                     <div class="trap" aria-hidden="true">
                         <input type="text" id="feedbackWebsite" tabindex="-1" autocomplete="off">
                     </div>
+                    <label class="check"><input type="checkbox" id="feedbackPrivate"> Не публиковать моё сообщение</label>
+                    <small class="hint">Письмо без почты, имени и ника может появиться в списке «Что исправлено», чтобы все видели, что ошибку исправили.</small>
                     <small class="hint">Уйдут ответы формы, текст и контакт.</small>
                 </fieldset>
                 <div class="actions" id="quizActions" hidden>

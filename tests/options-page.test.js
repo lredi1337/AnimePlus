@@ -761,3 +761,18 @@ test('что исправлено: список грузится только в
     assert.match(doc.querySelector('#fixTree .fix-btn:not(.bad)').textContent, /4/);
     w.close();
 });
+
+test('форма поддержки предупреждает о публикации без личных данных, отметка «не публиковать» уходит в письме', async () => {
+    const { w, doc } = await openPage({});
+    assert.match(doc.getElementById('support').textContent, /без почты, имени и ника/);
+    const calls = [];
+    w.fetch = async (url, options) => { calls.push(JSON.parse(options.body)); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+    choose(w, doc, 'quiz-topic', 'idea');
+    type(w, doc, 'feedbackMessage', 'Хочу тёмную тему для расписания');
+    doc.getElementById('feedbackPrivate').checked = true;
+    submit(w, doc);
+    await tick();
+    assert.match(calls[0].message, /Не публиковать/);
+    assert.equal(doc.getElementById('feedbackPrivate').checked, false, 'после отправки отметка снята');
+    w.close();
+});
