@@ -3,7 +3,9 @@
 //   AG_GET_DATA / AG_PLAYER_READY → AG_DATA (название/серия), AG_FS_STATE, AS_DATA_UPDATE (опенинг/эндинг)
 //   AG_EPISODE_CHANGED            → обновить номер серии и таймкоды
 //   AG_PSEUDO_FS {action}         → псевдо-фуллскрин контейнера плеера
-//   AG_NAV {dir}                  → provider.navigate()
+//   AG_NAV {dir, from, source, frame} → соседняя серия через общий замок (modules/shared/episode-switch.js):
+//                                    список сайта (provider.pageEpisodes/openEpisode), стрелка сайта (provider.navigate)
+//                                    или назад тому же кадру (AG_SWITCH_KODIK_EPISODE); новая серия загрузилась → AG_NAV_DONE
 //   AG_START_MARATHON             → режим марафона для тайтла
 // Таймкоды: метки Kodik и самого сайта (provider.getSkipData). Остальное плеер находит по звуку.
 
@@ -292,14 +294,82 @@
         // Команды принимаются только от плееров и сайтов из списка: любой кадр страницы не годится, реклама тоже кадр
         const fromPlayer = (e) => !!(window.isValidOrigin && window.isValidOrigin(e.origin));
 
+        // ---------- Соседняя серия ----------
+        // Одна команда зрителя сдвигает серию ровно на одну, даже если пришла дважды или из двух кадров (modules/shared/episode-switch.js)
+        const nav = window.AgEpisodeSwitch.create({ place: 'page' });
+        // Открытая серия по списку сайта и когда она сменилась
+        let pageEpisode = { value: null, at: 0 };
+        const readPage = () => {
+            const page = provider.pageEpisodes();
+            const value = page && page.current ? String(page.current) : null;
+            if (value !== pageEpisode.value) pageEpisode = { value, at: Date.now() };
+            return page && page.list && page.list.length ? page : null;
+        };
+        // Экземпляры кадров плеера: когда впервые написали и с какой серией страницы. Сообщение нового кадра значит,
+        // что новая серия загрузилась, а сообщения старого кадра замок не открывают
+        const frames = new Map();
+        const frameOf = (id) => {
+            if (!id) return null;
+            if (!frames.has(id)) frames.set(id, { at: Date.now(), episode: pageEpisode.value });
+            return frames.get(id);
+        };
+        const navDone = (id) => {
+            const f = frameOf(id);
+            const page = readPage();
+            const since = nav.pendingAt();
+            if (f && page) f.episode = pageEpisode.value;
+            if (!nav.done({ episode: page ? page.current : null, fresh: !!f && since > 0 && f.at > since })) return;
+            broadcast({ type: 'AG_NAV_DONE' });
+        };
+        const navigate = (data, source) => {
+            const dir = data.dir === 'prev' ? 'prev' : 'next';
+            const f = frameOf(data.frame);
+            const page = readPage();
+            if (page) {
+                // С какой серии отправлена команда: её назвал кадр, иначе та, что была открыта, когда кадр появился
+                const from = data.from != null ? String(data.from) : (f && f.episode);
+                const plan = nav.request({ dir, source: data.source, from, current: page.current, list: page.list, changedAt: pageEpisode.at, by: data.frame });
+                if (!plan || plan.edge) return;
+                if (plan.to && provider.openEpisode(plan.to, dir)) {
+                    if (f) f.episode = plan.to;
+                    return;
+                }
+                // Открытая серия в списке не отмечена: остаётся стрелка сайта, замок до загрузки новой серии
+                if (!plan.to && provider.navigate(dir)) return;
+                nav.cancel();
+            } else {
+                // Номеров на странице нет: остаётся замок до загрузки новой серии
+                const plan = nav.request({ dir, source: data.source, by: data.frame });
+                if (!plan) return;
+                if (provider.navigate(dir)) return;
+                nav.cancel();
+            }
+            // Серии переключает сам плеер: команда уходит только тому кадру, который её прислал
+            post(source, { type: 'AG_SWITCH_KODIK_EPISODE', dir, from: data.from, source: data.source });
+        };
+        // Сайт или плеер сам увёл серию дальше цели: возвращаем на цель. Без перехода список не читаем
+        scope.interval(() => {
+            if (!nav.watching()) return;
+            const page = readPage();
+            const back = page && page.current ? nav.check(page.current, page.list) : null;
+            if (back) provider.openEpisode(back);
+        }, FRAME_CHECK_MS);
+        // Своё нажатие зрителя на странице (стрелки и список сайта): серию, которую он выбрал сам, не возвращаем
+        const onViewer = (e) => { if (e.isTrusted) nav.touched(); };
+        scope.listen(document, 'click', onViewer, true);
+        scope.listen(document, 'keydown', onViewer, true);
+
         scope.listen(window, 'message', async (e) => {
             const data = e.data;
             if (!data || typeof data.type !== 'string' || !data.type.startsWith('AG_') || !fromPlayer(e)) return;
+            // Кадр пишет часто (ход просмотра раз в 2 секунды): так страница знает, когда серия сменилась
+            readPage();
 
             switch (data.type) {
                 case 'AG_GET_DATA':
                 case 'AG_PLAYER_READY': {
                     if (data.episode) provider.getEpisode(data.episode);
+                    navDone(data.frame);
                     const info = await provider.getTitleInfo();
                     const episode = provider.getEpisode();
                     post(e.source, {
@@ -351,6 +421,8 @@
                     }
                     break;
                 case 'AG_SHELL_PICK':
+                    // Серию зритель выбрал сам по номеру: замок и слежка за целью не нужны
+                    if (data.kind === 'episodes') nav.viewer();
                     if (data.kind === 'players') startHandoff();
                     if (data.kind === 'voices') rememberHandoff();
                     if (provider.shellPick) {
@@ -360,18 +432,15 @@
                     break;
                 case 'AG_EPISODE_CHANGED':
                     provider.getEpisode(data.episode);
+                    navDone(data.frame);
                     sendSkipData(e.source);
                     break;
                 case 'AG_PSEUDO_FS':
                     setPseudoFs(data.action, e.source);
                     break;
-                case 'AG_NAV': {
-                    const handled = provider.navigate(data.dir === 'prev' ? 'prev' : 'next');
-                    if (!handled) {
-                        post(e.source, { type: 'AG_SWITCH_KODIK_EPISODE', dir: data.dir });
-                    }
+                case 'AG_NAV':
+                    navigate(data, e.source);
                     break;
-                }
                 case 'AG_EPISODE_END':
                     if (data.duration >= MIN_EPISODE_SEC) showFinale(e.source, data.episode);
                     break;

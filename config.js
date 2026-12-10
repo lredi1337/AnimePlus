@@ -134,7 +134,6 @@
     };
 
     window.AG_CONSTANTS = {
-        CACHE_TTL_MS: 7 * 24 * 60 * 60 * 1000,
-        EPISODE_SWITCH_DEBOUNCE_MS: 800
+        CACHE_TTL_MS: 7 * 24 * 60 * 60 * 1000
     };
 })();

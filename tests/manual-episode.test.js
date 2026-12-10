@@ -6,7 +6,7 @@ const { read, loadPlayerFrame } = require('./helpers');
 
 const tick = (ms = 150) => new Promise(r => setTimeout(r, ms));
 const PANEL = `<div class="serial-panel"><div class="serial-series-box"><select>
-    <option value="1">1 серия</option><option value="2" selected>2 серия</option><option value="3">3 серия</option>
+    <option value="1">1 серия</option><option value="2" selected>2 серия</option><option value="3">3 серия</option><option value="4">4 серия</option>
 </select></div></div><video class="fp-engine"></video>`;
 
 async function start(url) {
@@ -55,9 +55,11 @@ test('зритель сам сменил серию: она ждёт нажат�
 });
 
 test('после ручного выбора конец серии снова включает автозапуск следующей', async () => {
-    const { dom, message, newPlayButton, press } = await start('https://yummyanime.tv/8522-x.html');
+    const { dom, frame, message, newPlayButton, press } = await start('https://yummyanime.tv/8522-x.html');
     message({ type: 'AG_MARATHON_CONFIRM' });
     press('n');
+    // Выбранная серия загрузилась: только после этого принимается следующее переключение
+    frame.document.querySelector('video').dispatchEvent(new frame.Event('loadedmetadata'));
     await tick(900);
     message({ type: 'AG_SWITCH_KODIK_EPISODE', dir: 'next' });
     const button = newPlayButton();

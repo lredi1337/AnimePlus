@@ -20,7 +20,7 @@
     if (!link) return;
     const { toTop, isParentSiteOrigin } = link;
 
-    toTop({ type: 'AG_GET_DATA' });
+    toTop({ type: 'AG_GET_DATA', frame: link.frameId });
 
     // ==========================================
     // --- ЛОГИКА ВНУТРИ ПЛЕЕРА (IFRAME) ---
@@ -149,9 +149,9 @@
     const episodes = globalThis.AgFrameEpisodes.create({
         player, isKodik, link, isShown,
         getShell: () => playerShell,
-        // Переключает сам плеер в конце серии: следующая запускается сама. Иначе серию выбрал зритель
-        onSwitch: (force) => {
-            if (!force) return onViewerPickedEpisode();
+        // Переключил конец серии: следующая запускается сама. Иначе серию выбрал зритель
+        onSwitch: (auto) => {
+            if (!auto) return onViewerPickedEpisode();
             viewerPickedEpisode = false;
             if (releaseHold) releaseHold();
             releaseHold = null;
@@ -161,9 +161,7 @@
     });
     const getLocalEpisodeData = episodes.current;
     const reportActiveEpisode = episodes.report;
-    const switchKodikEpisode = episodes.switchEpisode;
     const isDleNavSite = episodes.isDleNavSite;
-    const shouldUseLocalNav = episodes.shouldUseLocalNav;
 
     // Конец рекламы не конец серии: без блокировщика плееры показывают ролики до серии и посреди неё (modules/player/frame/episode-end.js)
     const AD_CHECK_EVERY_MS = 1000;
@@ -194,18 +192,13 @@
         note(`Громкость ${Math.round(v.volume * 100)}%`);
     };
     // Действия клавиш из настроек keys. Их же присылает страница сайта, когда нажатие было вне кадра (AG_KEY)
+    // source — откуда нажатие: 'key' в кадре, 'page-key' на странице сайта мимо плеера
     const KEY_ACTIONS = {
         fs: () => toTop({ type: 'AG_PSEUDO_FS', action: 'toggle' }),
         forward: (v) => doRewind(5, v),
         rewind: (v) => doRewind(-5, v),
-        next: () => {
-            if (shouldUseLocalNav()) switchKodikEpisode('next');
-            else toTop({ type: 'AG_NAV', dir: 'next' });
-        },
-        prev: () => {
-            if (shouldUseLocalNav()) switchKodikEpisode('prev');
-            else toTop({ type: 'AG_NAV', dir: 'prev' });
-        },
+        next: (v, source = 'key') => episodes.request('next', source),
+        prev: (v, source = 'key') => episodes.request('prev', source),
         skip: (v) => {
             if (currentSkipTarget) {
                 markSongSkipped();
@@ -295,13 +288,18 @@
             }
         }
 
+        // Страница вернула команду исполнить здесь: с номером серии, с которой она отправлена (modules/player/frame/episodes.js)
         if (e.data?.type === 'AG_SWITCH_KODIK_EPISODE') {
-            switchKodikEpisode(e.data.dir, true);
+            episodes.fromPage(e.data.dir, e.data.from, e.data.source);
+        }
+        // Страница дождалась новой серии: можно снова переключать
+        if (e.data?.type === 'AG_NAV_DONE') {
+            episodes.pageDone();
         }
 
         if (e.data?.type === 'AG_KEY' && Object.hasOwn(KEY_ACTIONS, e.data.action)) {
             const v = keyVideo();
-            if (v) KEY_ACTIONS[e.data.action](v);
+            if (v) KEY_ACTIONS[e.data.action](v, 'page-key');
         }
 
     });
@@ -342,12 +340,12 @@
         }
         return "1";
     };
-    toTop({ type: 'AG_PLAYER_READY', episode: isShown() ? getKodikEpisode() : undefined });
+    toTop({ type: 'AG_PLAYER_READY', episode: isShown() ? getKodikEpisode() : undefined, frame: link.frameId });
 
     document.addEventListener('change', (e) => {
         if (e.target.matches('.serial-series-box select, .serial-series, select[name="series"], .series-select, .serial-series select')) {
             const ep = e.target.value || (e.target.options[e.target.selectedIndex] ? e.target.options[e.target.selectedIndex].text.match(/\d+/)?.[0] : "1");
-            toTop({ type: 'AG_PLAYER_READY', episode: isShown() ? ep : undefined });
+            toTop({ type: 'AG_PLAYER_READY', episode: isShown() ? ep : undefined, frame: link.frameId });
         }
     });
 
@@ -452,10 +450,7 @@
     // Медиаклавиши клавиатуры и наушников. Название серии приходит в ответ на AG_GET_DATA
     function setupMediaSession(v) {
         if (!('mediaSession' in navigator)) return;
-        const nav = (dir) => {
-            if (shouldUseLocalNav()) switchKodikEpisode(dir);
-            else toTop({ type: 'AG_NAV', dir });
-        };
+        const nav = (dir) => episodes.request(dir, 'media');
         try {
             navigator.mediaSession.metadata = new MediaMetadata({ title: 'Anime+', artist: 'Anime+' });
             const now = () => player.video() || v;
@@ -498,15 +493,9 @@
             if (isHandlingEnded || episodes.sinceSwitch() < 3000) return;
             isHandlingEnded = true;
             reportEpisodeEnd();
-            episodes.markSwitched();
 
-            if (settings.autoNext) {
-                if (shouldUseLocalNav()) {
-                    switchKodikEpisode('next', true);
-                } else {
-                    toTop({ type: 'AG_NAV', dir: 'next' });
-                }
-            }
+            // Второй конец той же серии (другое видео кадра, свой обработчик плеера) отсечёт замок переключения
+            if (settings.autoNext) episodes.request('next', 'end');
 
             setTimeout(() => {
                 isHandlingEnded = false;
@@ -795,7 +784,10 @@
         playerShell = globalThis.AgPlayerShell.create({
             getSettings: () => settings,
             expectsAutoStart: () => canAutoPlay && settings.autoPlay !== false && !holdsAutoStart(),
-            onOwnEpisodePick: onViewerPickedEpisode,
+            onOwnEpisodePick: () => {
+                episodes.viewerPicked();
+                onViewerPickedEpisode();
+            },
             patchSettings: async (patch) => {
                 settings = await window.agPatchSettings(patch);
                 return settings;
@@ -818,13 +810,7 @@
             sitePick: (kind, index) => toTop({ type: 'AG_SHELL_PICK', kind, index }),
             refreshSite: () => toTop({ type: 'AG_SHELL_GET' }),
             reloadPage: () => toTop({ type: 'AG_RELOAD_PAGE' }),
-            nav: (dir) => {
-                if (shouldUseLocalNav()) {
-                    switchKodikEpisode(dir);
-                } else {
-                    toTop({ type: 'AG_NAV', dir });
-                }
-            }
+            nav: (dir) => episodes.request(dir, 'button')
         });
     };
     startPlayerShell().then(askSiteLists);

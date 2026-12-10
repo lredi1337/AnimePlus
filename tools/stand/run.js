@@ -59,7 +59,7 @@ const country = (b, worker) => b.ev(worker, "fetch('https://ipinfo.io/json').the
 async function openTitle(b, url) {
     const page = await b.openPage(url);
     await wait(14000);
-    await b.ev(page.session, "(() => { const box = document.querySelector('[data-player-anime-id]'); if (box) box.scrollIntoView({ block: 'center' }); })()");
+    await b.ev(page.session, "(() => { const box = document.querySelector('[data-player-anime-id], #video-player, .player-video'); if (box) box.scrollIntoView({ block: 'center' }); })()");
     await wait(14000);
     return page;
 }
@@ -1788,7 +1788,151 @@ async function franchise(opts) {
     return r.failed;
 }
 
-const SCENARIOS = { smoke, dock, synthetic, kodik, episodes, quality, perf, accuracy, follow, skins, resume, keys, pick, look, franchise };
+// ---------- Двойное переключение серий ----------
+// Жалоба: «перематывает не на одну серию, а на две» (AnimeGO + Kodik). Каждое действие зрителя должно давать ровно +1
+const DOUBLE_TITLES = {
+    animego: 'https://animego.me/anime/reinkarnaciya-silneyshego-ommedzi-eti-monstry-slishkom-slaby-po-sravneniyu-s-moim-ekaem-2221',
+    dle: KODIK_TAB_TITLES.tv,
+    yummy: 'https://ru.yummyani.me/catalog/item/monolog-farmacevta-3'
+};
+// Номер открытой серии на самой странице сайта. У DLE его знает только Kodik: там номер берётся из оболочки
+const PAGE_EPISODE = {
+    animego: "(() => { const a = document.querySelector('[data-anime-player-episodes-target=\"episode\"].active'); return a ? a.dataset.episodeNumber : null; })()",
+    yummy: "(() => { const s = document.querySelector('[role=\"button\"][data-selected=\"1\"]'); if (s && /^\\d+$/.test(s.textContent.trim())) return s.textContent.trim(); const f = [...document.querySelectorAll('iframe')].find(x => /kodik|alloha|aksor|cdnvideohub|aniboom/.test(x.src)); try { return f ? new URL(f.src).searchParams.get('episode') : null; } catch (e) { return null; } })()",
+    dle: 'null'
+};
+
+/**
+ * Без VPN: кнопка оболочки, клавиша N в плеере и на странице, медиаклавиша и досмотр до конца серии.
+ * Считает команды AG_NAV, пришедшие странице, и все смены серии на странице и в оболочке. Везде должно быть ровно +1.
+ * --sites animego,dle,yummy, --url заменяет адрес тайтла первого сайта
+ */
+async function double(opts) {
+    const r = reporter();
+    const { b, worker } = await startBrowser(opts);
+    const sites = opts.sitesGiven ? opts.sites : Object.keys(DOUBLE_TITLES);
+    const VIDEO = "[...document.querySelectorAll('video')].sort((a, c) => (c.duration || 0) - (a.duration || 0))[0]";
+    const STATE = `(() => { const v = ${VIDEO}; return v ? { t: Math.round(v.currentTime), d: Math.round(v.duration || 0), paused: v.paused, ended: v.ended } : null; })()`;
+    const SHELL_EPISODE = "(() => { const h = document.getElementById('ag-shell'); const m = h && h.shadowRoot.querySelector('.sub').textContent.match(/Серия (\\S+)/); return m ? m[1] : null; })()";
+    const visibleFrames = async () => {
+        const found = [];
+        for (const t of (await b.targets('iframe')).filter(x => /kodik|thealloha|aksor|cdnvideohub|ceramet|aniboom|vost/.test(x.url) && !/kodikres/.test(x.url))) {
+            try {
+                const session = await b.attach(t.targetId);
+                if (await b.ev(session, "innerWidth > 0 && !!document.getElementById('ag-shell')")) found.push({ session, host: new URL(t.url).hostname, targetId: t.targetId });
+            } catch (e) { /* кадр уже заменён */ }
+        }
+        return found;
+    };
+    const playerFrame = async () => {
+        for (let i = 0; i < 20; i++) {
+            const [first] = await visibleFrames();
+            if (first) return first;
+            await wait(1500);
+        }
+        return null;
+    };
+    const play = async (frame) => {
+        let st = null;
+        for (let i = 0; i < 45; i++) {
+            st = await b.ev(frame, STATE).catch(() => null);
+            if (st && !st.paused && st.t > 2 && st.d > 300) return st;
+            if (i % 10 === 0 && (!st || st.paused)) await pressShell(b, frame, '.big');
+            await wait(2000);
+        }
+        return st;
+    };
+    const key = async (session, k, code, vk) => {
+        await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, ...(k.length === 1 ? { text: k } : {}) }, session);
+        await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }, session);
+    };
+    // Страница сама записывает команды и смены серии: опрос со стенда пропустил бы короткий заход на +2
+    const probe = (site) => `(() => { if (window.__agDbl) return true; const d = window.__agDbl = { nav: [], eps: [] };
+        addEventListener('message', (e) => { if (e.data && e.data.type === 'AG_NAV') d.nav.push({ at: Date.now(), dir: e.data.dir, from: e.data.from, source: e.data.source }); });
+        let last = null; setInterval(() => { const ep = ${PAGE_EPISODE[site]}; if (ep && ep !== last) { d.eps.push({ at: Date.now(), ep }); last = ep; } }, 200); return true; })()`;
+
+    try {
+        for (const site of sites) {
+            const local = reporter(`${site}: `);
+            const url = (site === sites[0] && opts.url) || DOUBLE_TITLES[site];
+            const page = await openTitle(b, url);
+            await b.ev(page.session, probe(site));
+            // ru.yummyani.me грузит плеер, только когда страницу пролистали до него
+            if (site === 'yummy') {
+                for (let i = 0; i < 6; i++) { await b.ev(page.session, 'window.scrollBy(0, 700)'); await wait(2000); }
+                await b.ev(page.session, "(() => { const f = [...document.querySelectorAll('iframe')].find(x => /kodik/.test(x.src)); if (f) f.scrollIntoView({ block: 'center' }); })()");
+            }
+            let frame = await playerFrame();
+            local.check('кадр плеера с оболочкой', !!frame, frame && frame.host);
+            if (!frame) { r.failed.push(...local.failed); await b.closePage(page); continue; }
+            local.check('серия запущена', !!(await play(frame.session)), await b.ev(frame.session, STATE).catch(() => null));
+
+            // Серия по оболочке всех видимых кадров и по странице, каждые 300 мс, пока идёт ожидание
+            const current = async () => {
+                const fromPage = await b.ev(page.session, PAGE_EPISODE[site]).catch(() => null);
+                if (fromPage) return fromPage;
+                for (const f of await visibleFrames()) {
+                    const ep = await b.ev(f.session, SHELL_EPISODE).catch(() => null);
+                    if (ep) return ep;
+                }
+                return null;
+            };
+            const observe = async (ms) => {
+                const seen = [];
+                const until = Date.now() + ms;
+                while (Date.now() < until) {
+                    const ep = await current();
+                    if (ep && ep !== seen[seen.length - 1]) seen.push(ep);
+                    await wait(300);
+                }
+                return seen;
+            };
+            const step = async (name, act, ms = 16000) => {
+                frame = (await playerFrame()) || frame;
+                const before = await current();
+                const pageLog = await b.ev(page.session, 'JSON.stringify({ nav: __agDbl.nav.length, eps: __agDbl.eps.length })').then(JSON.parse);
+                const acted = await act(frame);
+                if (acted === false) { local.info(`${name}: не выполнено стендом`); return; }
+                const seen = await observe(ms);
+                const log = await b.ev(page.session, `JSON.stringify({ nav: __agDbl.nav.slice(${pageLog.nav}), eps: __agDbl.eps.slice(${pageLog.eps}).map(e => e.ep) })`).then(JSON.parse);
+                const after = seen[seen.length - 1] || before;
+                const visited = [...new Set([...log.eps, ...seen].filter(ep => ep !== before))];
+                const want = String(Number(before) + 1);
+                const detail = { before, after, visited, navs: log.nav.length, nav: log.nav.map(n => `${n.source || '-'}:${n.from || '-'}`) };
+                if (name.startsWith('медиаклавиша') && after === before && !log.nav.length) {
+                    local.info(`${name}: стенд не доставил медиаклавишу до плеера`, detail);
+                    return;
+                }
+                local.check(`${name}: ровно +1`, after === want && visited.every(ep => ep === want) && log.nav.length <= 1, detail);
+                frame = (await playerFrame()) || frame;
+                await play(frame.session);
+            };
+
+            await step('кнопка оболочки', async (f) => pressShell(b, f.session, '[data-act="next"]'));
+            await step('клавиша N в плеере', async (f) => key(f.session, 'n', 'KeyN', 78));
+            await step('клавиша N на странице', async () => {
+                await b.ev(page.session, '(() => { document.activeElement && document.activeElement.blur(); window.focus(); })()');
+                await key(page.session, 'n', 'KeyN', 78);
+            });
+            await step('медиаклавиша', async (f) => key(f.session, 'MediaTrackNext', 'MediaTrackNext', 176));
+            await step('досмотр до конца серии', async (f) => {
+                const st = await b.ev(f.session, STATE).catch(() => null);
+                if (!st || !st.d) return false;
+                await b.ev(f.session, `(() => { const v = ${VIDEO}; v.currentTime = v.duration - 4; if (v.paused) v.play(); })()`);
+                return true;
+            }, 30000);
+            r.failed.push(...local.failed);
+            await b.closePage(page);
+        }
+        const diag = await b.ev(worker, "chrome.storage.local.get(['ag_diag_log']).then(x => (x.ag_diag_log || []).map(e => `${e.where} ${e.host} x${e.count} ${e.detail}`))");
+        r.info('журнал сведений', diag);
+    } finally {
+        await b.close();
+    }
+    return r.failed;
+}
+
+const SCENARIOS = { smoke, dock, synthetic, kodik, episodes, quality, perf, accuracy, follow, skins, resume, keys, pick, look, franchise, double };
 const LIMIT_MS = 25 * 60 * 1000;
 
 (async () => {

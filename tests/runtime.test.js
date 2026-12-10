@@ -17,6 +17,7 @@ const FILES = [
     'modules/ui-utils.js',
     'modules/site-selectors.js',
     'modules/progress-tracker.js',
+    'modules/shared/episode-switch.js',
     'providers/base.js',
     'providers/dle.js',
     'providers/yani.js',

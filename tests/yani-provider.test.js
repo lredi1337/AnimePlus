@@ -52,17 +52,18 @@ test('yani: номер серии из episode= в адресе Kodik, а не �
     assert.equal(provider.getEpisode('7'), '1');
 });
 
-test('yani: переключение серии кликает следующую кнопку из числового списка', () => {
+test('yani: серии сайта по номерам из числового списка, открытие нажимает кнопку серии', () => {
     const { provider, w } = makeYani();
     const iframe = w.document.querySelector('iframe');
     w.document.querySelectorAll('.Yqy0 > div').forEach(btn => btn.addEventListener('click', () => {
         iframe.src = iframe.src.replace(/episode=\d+/, `episode=${btn.textContent}`);
     }));
-    assert.equal(provider.navigate('next'), true);
+    assert.deepEqual({ ...provider.pageEpisodes(), list: [...provider.pageEpisodes().list] }, { list: ['1', '2', '3'], current: '1' });
+    assert.equal(provider.openEpisode('2'), true);
     assert.equal(provider.getEpisode(), '2');
-    assert.equal(provider.navigate('prev'), true);
+    assert.equal(provider.openEpisode('1'), true);
     assert.equal(provider.getEpisode(), '1');
-    assert.equal(provider.navigate('prev'), false, 'серии 0 нет');
+    assert.equal(provider.openEpisode('0'), false, 'серии 0 нет');
 });
 
 test('yani: таймкоды опенинга/эндинга с сайта для текущей озвучки', async () => {

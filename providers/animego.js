@@ -131,24 +131,48 @@
             return kodik ? kodik.dataset.player || null : null;
         }
 
-        // Сначала список серий: стрелки сайта бывают скрыты и меняются, а пункты списка работают всегда
-        navigate(dir) {
-            const list = items(EPISODES);
-            const index = list.findIndex(isActive);
-            let target = null;
-            if (index !== -1) {
-                const episode = list[index + (dir === 'prev' ? -1 : 1)];
-                if (!episode) return true; // Дальше серий нет: переключать в плеере нечего
-                target = episode.querySelector('button') || episode;
-            } else {
-                const selectors = window.agSelectors.animego[dir === 'prev' ? 'navPrev' : 'navNext'];
-                for (const selector of selectors) {
-                    target = Array.from(document.querySelectorAll(selector)).find(b => b.offsetParent !== null);
-                    if (target) break;
-                }
-                target = target || window.agQueryFirst(selectors);
-                if (!target) return false;
+        // Список серий надёжнее стрелок сайта: стрелки бывают скрыты и меняются. Длинный сериал загружен сотнями,
+        // поэтому номера берём из описания всех страниц списка
+        pageEpisodes() {
+            const loaded = items(EPISODES);
+            if (!loaded.length) return null;
+            const active = loaded.find(isActive);
+            const all = allEpisodeNumbers();
+            const list = all && loaded.every(el => all.includes(el.dataset.episodeNumber)) ? all : loaded.map(el => el.dataset.episodeNumber);
+            return { list, current: active ? active.dataset.episodeNumber : null };
+        }
+
+        openEpisode(number, dir) {
+            if (!this.openByNumber(number)) return false;
+            if (dir !== 'prev') sessionStorage.setItem(MARATHON_KEY, pageInfo()?.pageKey || location.pathname);
+            return true;
+        }
+
+        // Серия по номеру: кнопка в списке, а из незагруженной сотни — поле номера самого сайта
+        openByNumber(number) {
+            const el = items(EPISODES).find(x => x.dataset.episodeNumber === String(number));
+            if (el) {
+                (el.querySelector('button') || el).click();
+                return true;
             }
+            const input = document.querySelector(EPISODE_SEARCH);
+            if (!input || !number) return false;
+            input.value = number;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+            return true;
+        }
+
+        // Списка серий нет: остаются стрелки сайта
+        navigate(dir) {
+            const selectors = window.agSelectors.animego[dir === 'prev' ? 'navPrev' : 'navNext'];
+            let target = null;
+            for (const selector of selectors) {
+                target = Array.from(document.querySelectorAll(selector)).find(b => b.offsetParent !== null);
+                if (target) break;
+            }
+            target = target || window.agQueryFirst(selectors);
+            if (!target) return false;
             if (dir !== 'prev') sessionStorage.setItem(MARATHON_KEY, pageInfo()?.pageKey || location.pathname);
             target.click();
             return true;
@@ -192,18 +216,9 @@
         // Нажимаем кнопки самого сайта, поэтому всё переключается как обычно, без выхода из полного экрана
         async shellPick(kind, index) {
             if (kind === 'episodes') {
-                const number = (this.shellEpisodes || items(EPISODES).map(el => el.dataset.episodeNumber))[index];
-                const el = items(EPISODES).find(x => x.dataset.episodeNumber === number);
-                if (el) {
-                    (el.querySelector('button') || el).click();
-                    return;
-                }
                 // Серия из другой сотни: поле номера самого сайта загружает её страницу и включает серию
-                const input = document.querySelector(EPISODE_SEARCH);
-                if (!input || !number) return;
-                input.value = number;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+                const number = (this.shellEpisodes || items(EPISODES).map(el => el.dataset.episodeNumber))[index];
+                this.openByNumber(number);
             } else if (kind === 'voices') {
                 const el = items(VOICES)[index];
                 if (!el) return;

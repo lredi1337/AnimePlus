@@ -84,12 +84,17 @@
             return box ? Array.from(box.querySelectorAll('iframe')).map(f => f.contentWindow).filter(Boolean) : [];
         }
 
-        navigate(dir) {
+        pageEpisodes() {
             const list = this.episodeEls();
-            const i = list.indexOf(this.currentEpisodeEl());
-            const next = list[i + (dir === 'prev' ? -1 : 1)];
-            if (i === -1 || !next) return false;
-            next.click();
+            if (!list.length) return null;
+            return { list: list.map((el, i) => episodeNumber(el) || String(i + 1)), current: episodeNumber(this.currentEpisodeEl()) };
+        }
+
+        openEpisode(number) {
+            const list = this.episodeEls();
+            const el = list.find((x, i) => (episodeNumber(x) || String(i + 1)) === String(number));
+            if (!el) return false;
+            el.click();
             return true;
         }
 

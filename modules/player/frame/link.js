@@ -9,7 +9,7 @@
 
     /**
      * Проверяет, что кадр встроил сайт из списка, и возвращает связь с его страницей, иначе null.
-     * { parentSite, toTop(message), isParentSiteOrigin(origin) }
+     * { parentSite, frameId, sourceHost, toTop(message), isParentSiteOrigin(origin) }
      */
     function connect() {
         const sites = root.AgSites;
@@ -50,6 +50,8 @@
         const topOrigin = sites ? sites.topOrigin() : '*';
         return {
             parentSite,
+            // Этот экземпляр кадра: страница отличает сообщения новой серии в новом кадре от сообщений старого
+            frameId: Math.random().toString(36).slice(2, 10),
             // Адрес, откуда пришёл кадр по словам самой страницы: по нему выбирается способ смены серий
             sourceHost: refHost || embedDomain || embedRefHost,
             toTop: (message) => window.top.postMessage(message, topOrigin),

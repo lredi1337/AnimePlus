@@ -303,12 +303,14 @@
             return false;
         }
 
-        navigate(dir) {
+        pageEpisodes() {
             const buttons = findEpisodeButtons();
-            if (!buttons.length) return false;
-            const current = parseInt(this.getEpisode(), 10) || 1;
-            const target = dir === 'next' ? current + 1 : current - 1;
-            const btn = buttons.find(c => c.textContent.trim() === String(target));
+            if (!buttons.length) return null;
+            return { list: buttons.map(b => b.textContent.trim()), current: String(this.getEpisode()) };
+        }
+
+        openEpisode(number) {
+            const btn = findEpisodeButtons().find(b => b.textContent.trim() === String(number));
             if (!btn) return false;
             btn.click();
             return true;

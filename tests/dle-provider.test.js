@@ -107,7 +107,8 @@ for (const [siteId, url, expected] of SEARCH_PAGES) {
     });
 }
 
-test('DleProvider: navigate() отправляет AG_SWITCH_KODIK_EPISODE во все iframe плеера', () => {
+// Номер серии знает только Kodik: соседнюю серию переключает сам кадр, который прислал команду (features/player-bridge.js)
+test('DleProvider: серии на странице нет, сам провайдер серию не переключает и кадрам ничего не рассылает', () => {
     const { provider, w } = makeProvider('yummyanime_tv', 'https://yummyanime.tv/8522-monolog-farmacevta-3-sezon-r1.html', read('tests/fixtures/yummyanime_tv-title.html'));
     const player = w.document.querySelector('[data-player-anime-id]');
     const messages = [];
@@ -119,16 +120,9 @@ test('DleProvider: navigate() отправляет AG_SWITCH_KODIK_EPISODE во 
     });
     player.appendChild(ifr);
 
-    const okNext = provider.navigate('next');
-    assert.equal(okNext, true);
-    assert.equal(messages.length, 1);
-    assert.equal(messages[0].type, 'AG_SWITCH_KODIK_EPISODE');
-    assert.equal(messages[0].dir, 'next');
-
-    const okPrev = provider.navigate('prev');
-    assert.equal(okPrev, true);
-    assert.equal(messages.length, 2);
-    assert.equal(messages[1].type, 'AG_SWITCH_KODIK_EPISODE');
-    assert.equal(messages[1].dir, 'prev');
+    assert.equal(provider.pageEpisodes(), null);
+    assert.equal(provider.navigate('next'), false);
+    assert.equal(provider.navigate('prev'), false);
+    assert.equal(messages.length, 0, 'рассылка всем кадрам переключала бы серию в каждом');
 });
 

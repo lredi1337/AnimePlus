@@ -76,24 +76,19 @@ test('AnimeGO: выбор в панели нажимает кнопки само
     assert.strictEqual(clicks[1], '2');
 });
 
-test('AnimeGO: переключение нажимает соседнюю серию в списке и продолжает марафон', () => {
+test('AnimeGO: серии списка по номерам, открытие нажимает серию в списке и продолжает марафон', () => {
     const { doc, w, provider } = animego();
     const clicks = [];
     doc.addEventListener('click', (e) => clicks.push(e.target.parentElement.dataset.episodeNumber));
-    assert.strictEqual(provider.navigate('next'), true);
+    assert.deepStrictEqual({ ...provider.pageEpisodes(), list: [...provider.pageEpisodes().list] }, { list: ['1', '2', '3'], current: '2' });
+    assert.strictEqual(provider.openEpisode('3', 'next'), true);
     assert.deepStrictEqual(clicks, ['3']);
     assert.strictEqual(w.sessionStorage.getItem('ag_active_marathon_id'), 'frieren-2430');
-    provider.navigate('prev');
+    provider.openEpisode('1', 'prev');
     assert.deepStrictEqual(clicks, ['3', '1']);
 });
 
-test('AnimeGO: на последней серии никуда не переходим, а без списка серий нажимаем стрелку', () => {
-    const last = animego('https://animego.me/anime/frieren-2430', ANIMEGO.replace('<div class="active" data-anime-player-episodes-target="episode" data-episode-number="2"', '<div data-anime-player-episodes-target="episode" data-episode-number="2"').replace('<div data-anime-player-episodes-target="episode" data-episode-number="3"', '<div class="active" data-anime-player-episodes-target="episode" data-episode-number="3"'));
-    let clicked = 0;
-    last.doc.addEventListener('click', () => { clicked++; });
-    assert.strictEqual(last.provider.navigate('next'), true);
-    assert.strictEqual(clicked, 0);
-
+test('AnimeGO: без списка серий соседняя серия открывается стрелкой сайта', () => {
     const arrows = animego('https://animego.me/anime/frieren-2430', '<script type="application/ld+json">' + LD + '</script><h1>x</h1><button class="player-video-bar__arrow next"></button>');
     let arrow = false;
     arrows.doc.querySelector('.next').addEventListener('click', () => { arrow = true; });

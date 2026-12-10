@@ -1,5 +1,6 @@
 // modules/player/frame/episodes.js
 // Серии в кадре плеера (content-player.js): какая серия открыта, переключение на соседнюю и сообщения странице сайта.
+// Переключение на соседнюю серию идёт только через общий замок modules/shared/episode-switch.js.
 // У Kodik свои списки на странице плеера, у остальных плееров списки читает и выбирает адаптер.
 
 (function (root) {
@@ -20,13 +21,20 @@
         el.click();
     };
 
+    // Нажатия зрителя на собственные кнопки серий Kodik: после них серию не возвращаем
+    const OWN_EPISODE_CONTROLS = `${SERIES_ITEMS}, ${SERIES_SELECT}, .serial-next-button, .serial-next, .serial-prev, [class*="next-series"], [class*="prev-series"], [class*="next-episode"], [class*="prev-episode"]`;
+    const CHECK_EVERY_MS = 1000;
+
     /**
      * player — адаптер плеера, link — связь со страницей, isShown() — кадр виден зрителю,
-     * getShell() — оболочка плеера (знает выбранную серию раньше списков), onSwitch(force) — перед каждым переключением
+     * getShell() — оболочка плеера (знает выбранную серию раньше списков),
+     * onSwitch(auto) — перед каждым переключением: auto — серию сменил конец предыдущей, иначе зритель
      */
     function create({ player, isKodik, link, isShown, getShell, onSwitch }) {
-        let lastSwitch = 0;
         const isJutsu = (document.referrer || '').includes('jut-su.net') || location.href.includes('d=jut-su.net');
+        const frameId = link.frameId;
+        // Все переключения на соседнюю серию идут через общий замок (modules/shared/episode-switch.js)
+        const gate = root.AgEpisodeSwitch.create({ place: 'frame' });
 
         const hasLocalControls = () => !!(document.querySelector(SERIES_SELECT) || document.querySelectorAll(SERIES_ITEMS).length > 0);
 
@@ -95,73 +103,82 @@
             return { current: '1', prev: '', next: '' };
         };
 
+        /**
+         * Серии по спискам самого плеера: { list, current } или null. Догадки по тексту сюда не годятся:
+         * по ним нельзя ни назвать цель перехода, ни узнать повтор команды
+         */
+        const known = () => {
+            if (!isKodik) {
+                const list = player.read('episodes');
+                if (!list.length) return null;
+                const on = list.find(o => o.selected);
+                return { list: list.map(o => String(o.label)), current: on ? String(on.label) : null };
+            }
+            const items = Array.from(document.querySelectorAll(SERIES_ITEMS));
+            if (items.length > 0) {
+                let idx = items.findIndex(isActiveItem);
+                if (idx === -1) {
+                    const shown = numberIn((document.querySelector('.serial-series-box .text, .series-select .text, .serial-series .text') || {}).textContent);
+                    if (shown) idx = items.findIndex(item => numberIn(item.textContent) === shown);
+                }
+                return { list: items.map(item => numberIn(item.textContent)), current: idx !== -1 ? numberIn(items[idx].textContent) : null };
+            }
+            const sel = document.querySelector(SERIES_SELECT);
+            if (sel && sel.tagName === 'SELECT' && sel.options && sel.options.length > 0) {
+                const options = Array.from(sel.options);
+                const idx = sel.selectedIndex >= 0 ? sel.selectedIndex : options.findIndex(o => o.selected);
+                return { list: options.map(o => numberIn(o.text || o.value)), current: idx >= 0 ? numberIn(options[idx].text || options[idx].value) : null };
+            }
+            return null;
+        };
+
         // Скрытая вкладка плеера открыта на своей серии: её номер подменил бы серию того плеера, который смотрят
         const report = () => {
             if (!isShown()) return;
-            link.toTop({ type: 'AG_EPISODE_CHANGED', episode: current().current });
+            link.toTop({ type: 'AG_EPISODE_CHANGED', episode: current().current, frame: frameId });
         };
         const reportSoon = (ms = REPORT_DELAY_MS) => setTimeout(report, ms);
 
         // Плеер сообщил новые списки: серию могли сменить его собственные кнопки или автопереход
         document.addEventListener('ag-player-lists', report);
 
-        /** Соседняя серия. force — переключает сам плеер в конце серии, иначе зритель; без force частые нажатия отсекаются */
-        const switchEpisode = (dir, force = false) => {
-            const debounceMs = (root.AG_CONSTANTS && root.AG_CONSTANTS.EPISODE_SWITCH_DEBOUNCE_MS) || 800;
-            const now = Date.now();
-            if (!force && now - lastSwitch < debounceMs) return false;
-            lastSwitch = now;
-            onSwitch(force);
+        /** Открывает серию to (номер из списка). Без номера — соседнюю по кнопке плеера «Дальше» / «Назад» */
+        const open = (to, dir) => {
             const step = dir === 'next' ? 1 : -1;
-
             if (!isKodik) {
                 const list = player.read('episodes');
-                const target = list[list.findIndex(o => o.selected) + step];
-                if (!target || !list.some(o => o.selected)) return false;
+                const target = to ? list.find(o => String(o.label) === String(to)) : null;
+                if (!target) return false;
                 player.choose('episodes', target.index);
-                reportSoon();
                 return true;
             }
 
             // Собственный выпадающий список Kodik
             const items = Array.from(document.querySelectorAll(SERIES_ITEMS));
             if (items.length > 0) {
-                let idx = items.findIndex(isActiveItem);
-                if (idx === -1) {
-                    const cur = current().current;
-                    if (cur) idx = items.findIndex(item => numberIn(item.textContent) === String(cur));
-                }
-                const target = idx !== -1 ? items[idx + step] : null;
-                if (target) {
-                    press(target);
-                    reportSoon();
-                    return true;
-                }
+                const target = to ? items.find(item => numberIn(item.textContent) === String(to)) : null;
+                if (!target) return false;
+                press(target);
+                return true;
             }
 
             // Обычный <select> со списком серий
             const sel = document.querySelector(SERIES_SELECT);
             if (sel && sel.tagName === 'SELECT' && sel.options && sel.options.length > 0) {
-                let idx = sel.selectedIndex;
-                if (idx === -1) {
-                    const cur = current().current;
-                    if (cur) idx = Array.from(sel.options).findIndex(opt => numberIn(opt.text || opt.value) === String(cur));
-                }
+                const options = Array.from(sel.options);
                 // Ничего не выбрано: «дальше» открывает первую серию, как раньше
-                const next = idx + step;
-                if (next !== idx && next >= 0 && next < sel.options.length) {
-                    sel.selectedIndex = next;
-                    sel.options[next].selected = true;
-                    sel.dispatchEvent(new Event('input', { bubbles: true }));
-                    sel.dispatchEvent(new Event('change', { bubbles: true }));
-                    reportSoon();
-                    return true;
-                }
+                const next = to ? options.findIndex(opt => numberIn(opt.text || opt.value) === String(to)) : (sel.selectedIndex === -1 && step === 1 ? 0 : -1);
+                if (next < 0) return false;
+                sel.selectedIndex = next;
+                sel.options[next].selected = true;
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
             }
 
             // Список серий есть, значит мы на краю сезона: дальше переключать нечего.
             // Нативная кнопка Kodik здесь не годится: с последней серии она уводит в следующий сезон
-            if (items.length > 0 || sel) return false;
+            if (sel) return false;
 
             // Только для плееров без списка серий — кнопки «Дальше >» / «< Назад»
             const words = dir === 'next' ? ['дальше', 'дальше >', 'следующая серия'] : ['назад', '< назад', 'предыдущая серия'];
@@ -171,9 +188,75 @@
                     && words.includes((el.innerText || el.textContent || '').trim().toLowerCase()));
             if (!button) return false;
             press(button);
+            return true;
+        };
+
+        // Серия, которую показывало видео, когда пошло воспроизведение: конец серии переключает именно с неё
+        let playingEpisode = null;
+        document.addEventListener('playing', (e) => {
+            if (!(e.target instanceof HTMLVideoElement)) return;
+            const k = known();
+            if (k && k.current && k.list.length > 1) playingEpisode = k.current;
+        }, true);
+
+        /** Переключает здесь, в кадре. from — серия, с которой отправлена команда */
+        const switchHere = (dir, source, from) => {
+            const k = known();
+            const plan = gate.request({ dir, source, from, current: k && k.current, list: k && k.list });
+            if (!plan || plan.edge) return false;
+            onSwitch(!source || source === 'end');
+            if (!open(plan.to, dir)) {
+                gate.cancel();
+                return false;
+            }
             reportSoon();
             return true;
         };
+
+        /**
+         * Соседняя серия по команде зрителя или по концу серии. source — откуда команда (modules/shared/episode-switch.js).
+         * Серии ведёт страница сайта — команда уходит ей вместе с номером серии, с которой отправлена
+         */
+        const request = (dir, source) => {
+            dir = dir === 'prev' ? 'prev' : 'next';
+            const k = known();
+            // Плеер, открытый на одну серию, своего номера не знает: тогда номер назовёт страница
+            const from = source === 'end' && playingEpisode ? playingEpisode : (k && k.list.length > 1 ? k.current : null);
+            if (shouldUseLocalNav()) return switchHere(dir, source, source === 'end' ? from : null);
+            // Замок и здесь: старый кадр не отправит странице вторую команду, пока новая серия не загрузилась
+            if (!gate.request({ dir, source, current: k && k.current, remote: true })) return false;
+            link.toTop({ type: 'AG_NAV', dir, source, ...(from ? { from } : {}), frame: frameId });
+            return true;
+        };
+
+        /** Страница вернула команду исполнить здесь (AG_SWITCH_KODIK_EPISODE) */
+        const fromPage = (dir, from, source) => {
+            gate.takeBack();
+            return switchHere(dir === 'prev' ? 'prev' : 'next', source, from == null ? null : String(from));
+        };
+
+        // Новая серия загрузилась: видео получило новый источник, и номер в списке тот, к которому шли
+        document.addEventListener('loadedmetadata', (e) => {
+            if (!(e.target instanceof HTMLVideoElement)) return;
+            const k = known();
+            gate.done({ episode: k && k.current, fresh: true });
+        }, true);
+
+        // Серия ушла дальше цели сама (свой автопереход плеера): возвращаем на цель
+        setInterval(() => {
+            if (!gate.watching()) return;
+            const k = known();
+            if (!k || !k.current) return;
+            const back = gate.check(k.current, k.list);
+            if (back && open(back)) reportSoon();
+        }, CHECK_EVERY_MS);
+
+        // Зритель сам нажал серию в списках или кнопках Kodik: это его выбор, возвращать его нельзя
+        const onViewer = (e) => {
+            if (e.isTrusted && e.target && e.target.closest && e.target.closest(OWN_EPISODE_CONTROLS)) gate.viewer();
+        };
+        document.addEventListener('click', onViewer, true);
+        document.addEventListener('change', onViewer, true);
 
         // Серии переключаются внутри плеера: страница сайта узнаёт номер только от нас
         const watch = (onChanged) => {
@@ -202,23 +285,24 @@
 
             document.addEventListener('change', (e) => {
                 if (!e.target.matches(SERIES_SELECT)) return;
-                lastSwitch = Date.now();
                 reportSoon(100);
             });
             document.addEventListener('click', (e) => {
                 const target = e.target.closest(`${SERIES_ITEMS}, .serial-next-button, .serial-next, [class*="next-series"], [class*="next-episode"]`);
                 const isNextText = !target && (e.target.innerText || e.target.textContent || '').trim().toLowerCase().startsWith('дальше');
                 if (!target && !isNextText) return;
-                lastSwitch = Date.now();
                 reportSoon();
             });
         };
 
         return {
-            current, report, switchEpisode, watch, isDleNavSite, shouldUseLocalNav,
-            // Конец серии: автопереход не должен сработать дважды и сразу после ручного переключения
-            sinceSwitch: () => Date.now() - lastSwitch,
-            markSwitched: () => { lastSwitch = Date.now(); }
+            current, report, request, fromPage, watch, isDleNavSite, shouldUseLocalNav, frameId,
+            // Страница сообщила, что новая серия загрузилась (AG_NAV_DONE)
+            pageDone: () => gate.done({ fresh: true }),
+            // Зритель выбрал серию сам: в списке оболочки или в плеере
+            viewerPicked: () => gate.viewer(),
+            // Конец серии сразу после ручного переключения — это конец старой серии
+            sinceSwitch: () => gate.sinceSwitch()
         };
     }
 

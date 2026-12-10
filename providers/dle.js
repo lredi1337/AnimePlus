@@ -7,7 +7,7 @@
 // Плеер: <div data-player-anime-id> → вкладки .tabs-block__select > (button|span)
 //        и слоты [data-player-slot][data-player-title="Плеер Kodik"] — индекс вкладки = индекс слота.
 // Kodik вложен в same-origin iframe /engine/ajax/controller.php?mod=xfp, номер серии знает только сам Kodik
-// (сообщения content-player.js → AG_EPISODE_CHANGED / AG_VIDEO_PROGRESS).
+// (сообщения content-player.js → AG_EPISODE_CHANGED / AG_VIDEO_PROGRESS). Серии переключает сам кадр плеера
 
 (function () {
     'use strict';
@@ -154,15 +154,6 @@
                 }
             }
             return wins;
-        }
-
-        navigate(dir) {
-            const wins = this.getPlayerWindows();
-            if (!wins.length) return false;
-            wins.forEach(w => {
-                try { w.postMessage({ type: 'AG_SWITCH_KODIK_EPISODE', dir: dir === 'prev' ? 'prev' : 'next' }, '*'); } catch (e) {}
-            });
-            return true;
         }
 
         // Вкладки плееров без трейлера. Подписи у сайтов разные («Смотреть онлайн», «Все озвучки»), а data-player-title

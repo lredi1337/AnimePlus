@@ -92,9 +92,11 @@ test('серии сайта: текущая, список для оболочк�
     await provider.shellPick('episodes', 2);
     assert.equal(clicked, 'p2');
     assert.equal(provider.getEpisode(), '3');
-    assert.equal(provider.navigate('next'), true);
+    assert.deepEqual([...provider.pageEpisodes().list], ['1', '2', '3', '4', '5', '6']);
+    assert.equal(provider.pageEpisodes().current, '3');
+    assert.equal(provider.openEpisode('4'), true);
     assert.equal(clicked, 'p3');
-    assert.equal(provider.navigate('prev'), true);
+    assert.equal(provider.openEpisode('3'), true);
     assert.equal(clicked, 'p2');
 });
 
