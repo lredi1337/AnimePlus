@@ -24,7 +24,7 @@ async function openPage(initial, { search = '', extra = {} } = {}) {
             onChanged: { addListener: (fn) => changed.push(fn) }
         }
     };
-    for (const f of ['modules/shared/look.js', 'config.js', 'modules/player/shell-view.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/sites.js', 'options/support-quiz.js', 'options/options.js']) w.eval(read(f));
+    for (const f of ['modules/shared/look.js', 'config.js', 'modules/player/shell-view.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/sites.js', 'options/support-quiz.js', 'options/fix-tree.js', 'options/options.js']) w.eval(read(f));
     await tick();
     // Настройки поменяли в другом месте: то же, что шлёт chrome.storage.onChanged
     const changeFromOutside = (patch) => {
@@ -725,5 +725,39 @@ test('оформление: выбор, сделанный в другой вк�
     await tick();
     assert.equal(doc.querySelector('#lookList .look-card[aria-checked="true"]').dataset.style, 'manga');
     assert.equal(doc.querySelector('[data-theme-pick="light"]').getAttribute('aria-checked'), 'true');
+    w.close();
+});
+
+// Древо исправлений в «Помощи»: голос с номером установки и версией, свой голос помнится
+const FIXES = { fixes: [{ id: 7, area: 'player', title: 'Серия перематывается на две', report: '', image: null, created: 1, updates: [{ id: 11, status: 'fixed', text: 'Ровно на одну', version: '16.6.1', ts: 2, likes: 3, dislikes: 0 }] }] };
+
+test('что исправлено: список грузится только в «Помощи», голос уходит с номером установки и запоминается', async () => {
+    const { w, doc, store } = await openPage({});
+    const calls = [];
+    w.fetch = async (url, options = {}) => {
+        calls.push({ url, body: options.body ? JSON.parse(options.body) : null });
+        if (/\/v1\/fixes$/.test(url)) return { ok: true, status: 200, json: async () => FIXES };
+        return { ok: true, status: 200, json: async () => ({ ok: true, likes: 4, dislikes: 0 }) };
+    };
+    await tick();
+    assert.equal(calls.length, 0, 'в других разделах список не грузится');
+    w.location.hash = '#help';
+    w.dispatchEvent(new w.HashChangeEvent('hashchange'));
+    await tick();
+    assert.equal(calls.length, 1);
+    const like = doc.querySelector('#fixTree .fix-btn:not(.bad)');
+    assert.ok(like, 'под последним «исправлено» есть голос');
+    like.click();
+    await tick();
+    const sent = calls[1];
+    assert.match(sent.url, /\/v1\/fixes\/vote$/);
+    assert.equal(sent.body.update, 11);
+    assert.equal(sent.body.vote, 1);
+    assert.match(sent.body.voter, /^[0-9a-f-]{36}$/);
+    assert.equal(sent.body.version, JSON.parse(read('manifest.json')).version);
+    assert.equal(store.ag_fix_voter, sent.body.voter, 'номер установки хранится в расширении');
+    assert.deepEqual(JSON.parse(JSON.stringify(store.ag_fix_votes)), { 11: 1 });
+    assert.equal(doc.querySelector('#fixTree .fix-btn:not(.bad)').getAttribute('aria-pressed'), 'true');
+    assert.match(doc.querySelector('#fixTree .fix-btn:not(.bad)').textContent, /4/);
     w.close();
 });

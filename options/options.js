@@ -38,6 +38,7 @@
     // Перетаскивание (озвучки, кнопки панели) начинается, когда указатель ушёл дальше этого
     const DRAG_START_PX = 4;
     const FEEDBACK_URL = 'https://animeplus-timings.ruscadred.workers.dev/v1/feedback';
+    const FIX_VOTE_URL = 'https://animeplus-timings.ruscadred.workers.dev/v1/fixes/vote';
 
     let settings = await window.getSettings();
     let statusTimer = null;
@@ -981,6 +982,39 @@
         if (location.hash === '#support') showPane('help');
     });
     showPane(paneOf(location.hash));
+
+    // ---------- Что исправлено (options/fix-tree.js) ----------
+    // Голос привязан к установке: случайный номер в хранилище расширения, сервер хранит только его хэш.
+    // Свои голоса помним здесь же, чтобы показать нажатую кнопку
+    const voterId = async () => {
+        const { ag_fix_voter: id } = await chrome.storage.local.get('ag_fix_voter');
+        if (id) return id;
+        const fresh = crypto.randomUUID();
+        await chrome.storage.local.set({ ag_fix_voter: fresh });
+        return fresh;
+    };
+    const myFixVotes = async () => (await chrome.storage.local.get('ag_fix_votes')).ag_fix_votes || {};
+    const voteFix = async (update, vote, comment) => {
+        const response = await fetch(FIX_VOTE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ update, vote, comment, voter: await voterId(), version: chrome.runtime.getManifest().version })
+        });
+        if (!response.ok) throw Object.assign(new Error('vote'), { status: response.status });
+        const votes = await myFixVotes();
+        if (vote) votes[update] = vote;
+        else delete votes[update];
+        await chrome.storage.local.set({ ag_fix_votes: votes });
+        return response.json();
+    };
+    // Список грузится, только когда зритель открыл «Помощь»
+    let fixTree = null;
+    const mountFixes = () => {
+        if (fixTree || document.querySelector('.pane[data-pane="help"]').hidden) return;
+        fixTree = window.AgFixTree.mount($('fixTree'), { vote: voteFix, myVotes: myFixVotes });
+    };
+    window.addEventListener('hashchange', mountFixes);
+    mountFixes();
 
     // ---------- Экскурсия ----------
     $('helpFox').innerHTML = window.AgGuideFox.svg('wink');

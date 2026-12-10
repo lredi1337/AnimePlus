@@ -7,7 +7,7 @@ const { read } = require('./helpers');
 const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
 
 // Сборка кладёт вопросы и список сайтов рядом со страницей: здесь они берутся из расширения
-const SOURCES = { 'sites.js': 'modules/shared/sites.js', 'support-quiz.js': 'options/support-quiz.js', 'support.js': 'pages/support.js' };
+const SOURCES = { 'sites.js': 'modules/shared/sites.js', 'support-quiz.js': 'options/support-quiz.js', 'support.js': 'pages/support.js', 'fix-tree.js': 'options/fix-tree.js' };
 
 function openPage() {
     const html = read('pages/index.html').replace(/<script src="[^"]+"><\/script>/g, '');
@@ -33,7 +33,8 @@ const submit = (w, doc) => doc.getElementById('feedbackForm').dispatchEvent(new 
 
 test('страница подключает файлы, которые сборка кладёт рядом', () => {
     const html = read('pages/index.html');
-    const workflow = read('.github/workflows/pages.yml');
+    // С core.autocrlf=true в рабочей копии Windows строки кончаются на \r\n
+    const workflow = read('.github/workflows/pages.yml').replace(/\r\n/g, '\n');
     const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
     assert.deepEqual(scripts, Object.keys(SOURCES));
     for (const [name, source] of Object.entries(SOURCES)) {

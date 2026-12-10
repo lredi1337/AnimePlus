@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="tokens.css">
     <!-- Общий вид с политикой конфиденциальности -->
     <link rel="stylesheet" href="site.css">
+    <!-- Древо исправлений то же, что в расширении: options/fix-tree.css копирует сборка -->
+    <link rel="stylesheet" href="fix-tree.css">
     <style>
         .feedback { display: flex; flex-direction: column; gap: 10px; }
 
@@ -138,6 +140,12 @@
             </form>
         </section>
 
+        <section class="card" aria-labelledby="fixes-title">
+            <h2 id="fixes-title">Что исправлено</h2>
+            <p class="hint">Письма в поддержку и что с ними сделано.</p>
+            <div class="fix-tree" id="fixTree"></div>
+        </section>
+
         <section class="card" aria-labelledby="links-title">
             <h2 id="links-title">Ссылки</h2>
             <ul class="links">
@@ -152,6 +160,13 @@
     <script src="sites.js"></script>
     <script src="support-quiz.js"></script>
     <script src="support.js"></script>
+    <script src="fix-tree.js"></script>
+    <script>
+        // Голосовать можно только из расширения: там один голос приходится на одну установку
+        window.AgFixTree.mount(document.getElementById('fixTree'), {
+            readOnlyNote: 'Помогло ли исправление, можно отметить в расширении: настройки Anime+ → «Помощь» → «Что исправлено».'
+        });
+    </script>
 </body>
 
 </html>

@@ -66,7 +66,7 @@ module.exports = [
         languageOptions: { sourceType: 'module', globals: { ...globals.serviceworker } }
     },
     {
-        files: ['modules/audio/fingerprint.js', 'modules/audio/lookahead.js', 'modules/audio/repeat-finder.js', 'modules/player/shell.js', 'modules/player/shell-view.js', 'modules/player/adapters.js', 'modules/shared/kodik-marks.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/player-choice.js', 'options/support-quiz.js'],
+        files: ['modules/audio/fingerprint.js', 'modules/audio/lookahead.js', 'modules/audio/repeat-finder.js', 'modules/player/shell.js', 'modules/player/shell-view.js', 'modules/player/adapters.js', 'modules/shared/kodik-marks.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/player-choice.js', 'options/support-quiz.js', 'options/fix-tree.js'],
         languageOptions: { globals: { module: 'writable' } }
     }
 ];

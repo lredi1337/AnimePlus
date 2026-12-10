@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="../modules/shared/looks.css">
     <link rel="stylesheet" href="../modules/looks/fonts.css">
     <link rel="stylesheet" href="options.css">
+    <link rel="stylesheet" href="fix-tree.css">
     <link rel="stylesheet" href="../modules/looks/decor.css">
     <script src="../modules/shared/look.js"></script>
     <script src="../config.js"></script>
@@ -230,6 +231,12 @@
                     </form>
                 </section>
 
+                <section class="card" id="fixes" aria-labelledby="fixes-title">
+                    <h2 id="fixes-title">Что исправлено</h2>
+                    <p class="hint">Письма в поддержку и что с ними сделано. Если после исправления ошибка у вас осталась, нажмите 👎 и напишите, где: разработчик посмотрит ещё раз.</p>
+                    <div class="fix-tree" id="fixTree"></div>
+                </section>
+
                 <section class="card guide-card" id="guide" aria-labelledby="guide-title">
                     <div>
                         <h2 id="guide-title">Экскурсия с лисой</h2>
@@ -243,6 +250,7 @@
 
     <p class="status" id="status" role="status"></p>
     <script src="support-quiz.js"></script>
+    <script src="fix-tree.js"></script>
     <script src="options.js"></script>
 </body>
 
