@@ -1,5 +1,5 @@
 // providers/yani.js
-// Провайдер платформы YummyAnime (old.yummyani.me — серверная вёрстка, ru.yummyani.me — React SPA).
+// Провайдер платформы YummyAnime (old.yummy-ani.me — серверная вёрстка, ru.yummy-ani.me — React SPA; прежние адреса yummyani.me тоже работают).
 // Обе версии работают поверх одного JSON API:
 //   GET /api/anime/{slug}?need_videos=true → remote_ids.shikimori_id, other_titles, year, type,
 //       videos[{ number, iframe_url, skips: { opening: {time, length}, ending: {...} } }]
