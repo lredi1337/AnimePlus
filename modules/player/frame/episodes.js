@@ -44,7 +44,7 @@
         // Серии переключает сам плеер: на сайтах DLE всегда, на остальных — если у плеера есть свой список, а сайт серии не ведёт
         const shouldUseLocalNav = () => {
             if (isDleNavSite()) return true;
-            const isPageNavSite = /animego\.(me|org)|yummyani\.me/.test(link.sourceHost);
+            const isPageNavSite = /animego\.(me|org)|yummy-?ani\.me/.test(link.sourceHost);
             return !isPageNavSite && hasLocalControls();
         };
 

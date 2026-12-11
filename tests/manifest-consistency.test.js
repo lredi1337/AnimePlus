@@ -82,3 +82,20 @@ test('сайты DLE определяются по реестру, без отд
         assert.equal(/yammyanime\\?\.club/.test(read(file)), false, file);
     }
 });
+
+// Без записи в манифесте расширение на новом адресе сайта не запускается вовсе, а кадр плеера не примет команды
+test('каждый адрес сайта из реестра есть в манифесте', () => {
+    const { AgSites } = (() => { const ctx = {}; new Function('globalThis', 'window', read('modules/shared/sites.js'))(ctx, ctx); return ctx; })();
+    const siteBlock = manifest.content_scripts.find(b => (b.js || []).includes('content-sites.js') && (b.js || []).includes('providers/yani.js'));
+    const animegoBlock = manifest.content_scripts.find(b => (b.js || []).includes('providers/animego.js'));
+    const covered = new Set([...siteBlock.matches, ...animegoBlock.matches].map(hostOf));
+    const permitted = new Set(manifest.host_permissions.map(hostOf));
+    const icons = new Set(manifest.web_accessible_resources[0].matches.map(hostOf));
+    for (const site of AgSites.list) {
+        for (const host of site.hosts) {
+            assert.ok(covered.has(host), `content_scripts: ${host}`);
+            assert.ok(permitted.has(host), `host_permissions: ${host}`);
+            if (site.id !== 'animevost') assert.ok(icons.has(host), `web_accessible_resources: ${host}`);
+        }
+    }
+});
