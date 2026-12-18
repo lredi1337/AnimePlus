@@ -5,7 +5,7 @@
 // а за неделю работы она не подтвердила ни одной метки, поэтому в 2026-11 её закрыли.
 // Старые версии ещё обращаются к её адресам: они получают пустой ответ, и база при этом не трогается.
 
-import { handleFeedback } from './feedback.js';
+import { handleFeedback, feedbackCleanup } from './feedback.js';
 import { findVideo } from './youtube.js';
 import * as fixes from './fixes.js';
 
@@ -45,6 +45,9 @@ const ADMIN_CORS = (origin) => ({
 });
 
 export default {
+    async scheduled(_event, env) {
+        await feedbackCleanup(env).run();
+    },
     async fetch(request, env, ctx) {
         const url = new URL(request.url);
         try {

@@ -6,6 +6,13 @@ const { loadPlayerFrame } = require('./helpers');
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+// Таймер перемотки в окне jsdom и таймер теста работают в разных очередях.
+// Дожидаемся первого изменения позиции, затем проверяем точное значение.
+async function waitForSeek(video, before) {
+    const deadline = Date.now() + 2000;
+    while (video.currentTime === before && Date.now() < deadline) await sleep(20);
+}
+
 async function startPlayer({ settings = { auto_select_voice: false } } = {}) {
     const dom = new JSDOM('<!doctype html><iframe></iframe>', { url: 'https://yummyanime.tv/8522-x.html', runScripts: 'outside-only', pretendToBeVisual: true });
     const frame = dom.window.document.querySelector('iframe').contentWindow;
@@ -54,13 +61,13 @@ async function startPlayer({ settings = { auto_select_voice: false } } = {}) {
 test('стрелки перематывают само видео серии, а не пустой элемент рядом, и только на 5 секунд', async () => {
     const { dom, empty, main, native, press } = await startPlayer();
     press('ArrowRight', 'ArrowRight');
-    await sleep(500);
+    await waitForSeek(main, 800);
     assert.equal(main.currentTime, 805);
     assert.equal(empty.currentTime, 0);
     assert.deepEqual(native, [], 'до Kodik клавиша не доходит: иначе он перемотал бы ещё раз');
     press('ArrowLeft', 'ArrowLeft');
     press('ArrowLeft', 'ArrowLeft');
-    await sleep(500);
+    await waitForSeek(main, 805);
     assert.equal(main.currentTime, 795);
     dom.window.close();
 });
@@ -69,7 +76,7 @@ test('удержание клавиши не перематывает повто
     const { dom, main, native, press } = await startPlayer();
     press('ArrowRight', 'ArrowRight');
     press('ArrowRight', 'ArrowRight', { repeat: true });
-    await sleep(500);
+    await waitForSeek(main, 800);
     assert.equal(main.currentTime, 805);
     assert.deepEqual(native, []);
     dom.window.close();

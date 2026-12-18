@@ -78,15 +78,30 @@ const PRINT_MAX_CHARS = 2 * 1024 * 1024;
 const printPrefix = (title, part) => audioKey(`prints/${title}/${part}/`);
 const validPrintKey = ({ title, part, episode }) => /^\d+$/.test(String(title)) && (part === 'op' || part === 'ed') && /^[\w.-]{1,16}$/.test(String(episode));
 
+// Индекс живёт только до остановки фонового процесса. В нём нет самих отпечатков.
+let printIndex = null;
+function printUrls(cache) {
+    if (!printIndex) {
+        printIndex = cache.keys().then(requests => new Set(requests.map(r => r.url)
+            .filter(url => url.startsWith(audioKey('prints/'))))).catch(err => {
+            printIndex = null;
+            throw err;
+        });
+    }
+    return printIndex;
+}
+
 async function readPrints(cache, title, part) {
     const prefix = printPrefix(title, part);
     const out = [];
-    for (const request of await cache.keys()) {
-        if (!request.url.startsWith(prefix)) continue;
-        const hit = await cache.match(request.url);
+    const urls = await printUrls(cache);
+    for (const url of urls) {
+        if (!url.startsWith(prefix)) continue;
+        const hit = await cache.match(url);
+        if (!hit) { urls.delete(url); continue; }
         try {
             const saved = await hit.json();
-            out.push({ url: request.url, episode: request.url.slice(prefix.length), at: saved.at, print: saved.print });
+            out.push({ url, episode: url.slice(prefix.length), at: saved.at, print: saved.print });
         } catch (e) {}
     }
     return out.sort((a, b) => b.at - a.at);
@@ -102,9 +117,15 @@ async function getEpisodePrints(info) {
 async function saveEpisodePrint(info) {
     if (!validPrintKey(info) || !info.print || typeof info.print.fp !== 'string' || !(info.print.fp.length <= PRINT_MAX_CHARS)) return null;
     const cache = await caches.open(AUDIO_FP_CACHE);
-    await cache.put(`${printPrefix(info.title, info.part)}${info.episode}`, new Response(JSON.stringify({ at: Date.now(), print: { base: Number(info.print.base) || 0, fp: info.print.fp } })));
+    const url = `${printPrefix(info.title, info.part)}${info.episode}`;
+    await cache.put(url, new Response(JSON.stringify({ at: Date.now(), print: { base: Number(info.print.base) || 0, fp: info.print.fp } })));
+    const urls = await printUrls(cache);
+    urls.add(url);
     const all = await readPrints(cache, info.title, info.part);
-    for (const old of all.slice(PRINTS_PER_TITLE)) await cache.delete(old.url);
+    for (const old of all.slice(PRINTS_PER_TITLE)) {
+        await cache.delete(old.url);
+        urls.delete(old.url);
+    }
     return null;
 }
 
@@ -121,7 +142,10 @@ async function pruneAudioCache(now = Date.now()) {
         try {
             at = (await hit.json()).at || 0;
         } catch (e) {}
-        if (now - at > AUDIO_CACHE_KEEP) await cache.delete(request.url);
+        if (now - at > AUDIO_CACHE_KEEP) {
+            await cache.delete(request.url);
+            if (printIndex) (await printIndex).delete(request.url);
+        }
     }
 }
 

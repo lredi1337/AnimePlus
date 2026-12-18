@@ -54,10 +54,11 @@ async function findShikiCover(id) {
     }
 }
 
-async function resolveJutsuCover({ id, russian, name, title }) {
+async function resolveJutsuCover({ id, russian, name, title, year }) {
     const ruTitle = (russian || '').trim();
     const enTitle = (name || title || '').trim();
-    const cacheKey = (ruTitle || enTitle || id || '').toLowerCase();
+    const normalized = (ruTitle || enTitle).toLowerCase().replace(/\s+/g, ' ');
+    const cacheKey = id ? `id:${id}` : normalized && (year ? `${normalized}|${year}` : normalized);
     const answer = (url) => ({ poster: url, url });
     if (!cacheKey) return answer(null);
 
@@ -77,7 +78,7 @@ async function resolveJutsuCover({ id, russian, name, title }) {
     if (!poster) return answer(null);
 
     scheduleCoverMemoryCache.set(cacheKey, poster);
-    saveScheduleCover(cacheKey, poster);
+    saveScheduleCover(cacheKey, poster).catch(() => {});
     return answer(poster);
 }
 

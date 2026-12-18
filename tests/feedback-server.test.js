@@ -182,3 +182,11 @@ test('страница поддержки на GitHub Pages может отпр�
     const fake = await worker.fetch(new Request('https://x.test/v1/feedback', { method: 'POST', headers: { Origin: 'https://lredi1337.github.io.evil.example' }, body: JSON.stringify(good) }), env, {});
     assert.strictEqual(fake.status, 403);
 });
+
+test('почасовая очистка работает без новых обращений', async () => {
+    const worker = (await import('../server/timings/src/index.js')).default;
+    const { env, log } = makeEnv([{ ts: 1 }, { ts: Date.now() }]);
+    await worker.scheduled({}, env);
+    assert.equal(log.length, 1);
+    assert.ok(log[0].ts > 1);
+});

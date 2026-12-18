@@ -35,6 +35,14 @@ test('yani: оба домена — одна платформа, ru-версия
     assert.equal(w.AgSites.byHost('ru.yummyani.me').spa, true);
 });
 
+// Сайт переехал на yummy-ani.me (с дефисом), старые адреса пока тоже работают
+test('yani: новые адреса yummy-ani.me узнаются как те же сайты', () => {
+    const { w } = makeYani();
+    assert.equal(w.AgSites.byHost('old.yummy-ani.me').id, 'yummy_old');
+    assert.equal(w.AgSites.byHost('ru.yummy-ani.me').id, 'yummy_ru');
+    assert.equal(w.AgSites.byHost('ru.yummy-ani.me').spa, true);
+});
+
 test('yani: ID Shikimori, год и тип берутся из API сайта', async () => {
     const { provider, fetched } = makeYani();
     const info = await provider.getTitleInfo();

@@ -14,7 +14,7 @@ test('Kodik navigation: определение shouldUseLocalNav для разн
     const shouldUseLocalNav = (refHost, embedDomain, embedRef, hasControls) => {
         if (isDleNavSite(refHost, embedDomain, embedRef)) return true;
         const checkHost = refHost || embedDomain || embedRef;
-        const isPageNavSite = /animego\.(me|org)|yummyani\.me/.test(checkHost);
+        const isPageNavSite = /animego\.(me|org)|yummy-?ani\.me/.test(checkHost);
         if (!isPageNavSite && hasControls) return true;
         return false;
     };
@@ -30,6 +30,8 @@ test('Kodik navigation: определение shouldUseLocalNav для разн
     assert.equal(shouldUseLocalNav('animego.org', '', '', true), false);
     assert.equal(shouldUseLocalNav('ru.yummyani.me', '', '', true), false);
     assert.equal(shouldUseLocalNav('old.yummyani.me', '', '', true), false);
+    assert.equal(shouldUseLocalNav('old.yummy-ani.me', '', '', true), false);
+    assert.equal(shouldUseLocalNav('ru.yummy-ani.me', '', '', true), false);
 });
 
 test('Kodik navigation: переключение серии через кастомные элементы .dropdown-content .item', () => {

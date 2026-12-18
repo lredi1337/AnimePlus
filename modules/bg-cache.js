@@ -30,7 +30,8 @@ function updateStorageObject(key, mutator, { area = chrome.storage.local, maxEnt
         return out;
     });
     storageWriteQueues.set(key, next);
-    next.finally(() => { if (storageWriteQueues.get(key) === next) storageWriteQueues.delete(key); });
+    const cleanup = () => { if (storageWriteQueues.get(key) === next) storageWriteQueues.delete(key); };
+    next.then(cleanup, cleanup);
     return next;
 }
 

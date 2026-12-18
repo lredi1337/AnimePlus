@@ -119,3 +119,13 @@ test('«Войти» просит фон открыть вкладку', async (
     assert.equal(sent.find(m => m.action === 'shiki_auth_begin').clientId, 'c');
     w.close();
 });
+
+test('пустой ответ списка очищает кэшированные карточки в окне', async () => {
+    const w = await openPopup({
+        store: { shiki_list_cache_1_watching: [{ animeId: 3, russian: 'Старый' }] },
+        replies: { shiki_get_status: { isLoggedIn: true, user: { id: 1 } }, get_shiki_watching_list: { success: true, items: [], userId: 1 } }
+    });
+    assert.ok(await waitFor(() => w.document.getElementById('shiki-watching-list').textContent.includes('пока ничего нет')));
+    assert.equal(w.document.getElementById('continueCard').hidden, true);
+    w.close();
+});

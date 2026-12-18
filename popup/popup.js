@@ -399,10 +399,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let activeClientId = "";
 
+    let statusRequest = 0;
+    let listRequest = 0;
+    let listOwner = null;
     async function loadShikiStatus() {
+        const request = ++statusRequest;
         chrome.runtime.sendMessage({ action: "shiki_get_status" }, (res) => {
             if (chrome.runtime.lastError || !res) return;
 
+            if (request !== statusRequest) return;
+            const owner = res.isLoggedIn ? res.user?.id : null;
+            if (owner !== listOwner) {
+                listOwner = owner;
+                listRequest++;
+                currentLoadedItems = [];
+                watchingItems = [];
+                currentLoadedStatus = activeTabStatus = null;
+                watchingContainer?.replaceChildren();
+                btnTabRewatching?.classList.remove('active');
+                if (filterNote) filterNote.textContent = '';
+            }
             activeClientId = res.clientId || '';
 
             if (todayCountEl) {
@@ -665,9 +681,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (searchWrapper) searchWrapper.style.display = 'block';
         if (listSearchInput) listSearchInput.value = '';
 
-        const cacheKey = `shiki_list_cache_${status}`;
+        const request = ++listRequest;
+        const cacheKey = `shiki_list_cache_${listOwner}_${status}`;
         try {
             const cacheRes = await chrome.storage.local.get([cacheKey]);
+            if (request !== listRequest) return;
             if (cacheRes && Array.isArray(cacheRes[cacheKey]) && cacheRes[cacheKey].length > 0) {
                 currentLoadedItems = cacheRes[cacheKey];
                 currentLoadedStatus = status;
@@ -686,7 +704,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         chrome.runtime.sendMessage({ action: "get_shiki_watching_list", status: status }, (res) => {
-            if (activeTabStatus !== status) return;
+            if (request !== listRequest || activeTabStatus !== status || (res?.userId != null && res.userId !== listOwner)) return;
+            if (res?.success && Array.isArray(res.items) && !res.items.length) {
+                currentLoadedItems = [];
+                if (status === 'watching') {
+                    watchingItems = [];
+                    loadWatchHistory();
+                }
+            }
             if (!res || !res.success || !Array.isArray(res.items) || res.items.length === 0) {
                 // Сбой сети не стирает уже показанный список этой вкладки, но чужой список на ней не остаётся
                 if (!currentLoadedItems || currentLoadedItems.length === 0 || currentLoadedStatus !== status) {
@@ -814,6 +839,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    chrome.storage.onChanged?.addListener((changes, area) => {
+        if (area === 'local' && changes.shiki_user) {
+            listRequest++;
+            loadShikiStatus();
+        }
+    });
     loadShikiStatus();
 
     // --- Музыка: опенинг и эндинг текущей серии на YouTube ---

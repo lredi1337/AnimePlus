@@ -48,7 +48,13 @@
     function readSaved() {
         try {
             const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
-            return saved && typeof saved === 'object' ? saved : {};
+            if (!saved || typeof saved !== 'object') return {};
+            const cutoff = Date.now() - SAVED_TTL_MS;
+            const fresh = Object.fromEntries(Object.entries(saved).filter(([, item]) => item?.ts > cutoff));
+            if (Object.keys(fresh).length !== Object.keys(saved).length) {
+                try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); } catch (e) {}
+            }
+            return fresh;
         } catch (e) {
             return {};
         }
@@ -134,7 +140,15 @@
         // Состояние по окну-источнику и потоку событий: окно Kodik шлёт и свои события, и наш AG_VIDEO_PROGRESS,
         // их нельзя смешивать при подсчёте просмотренного времени. WeakMap не удерживает окна удалённых iframe
         let sources = new WeakMap();
+        let destroyed = false;
+        let generation = 0;
         const syncedEpisodes = new Set();
+        const retries = new Map();
+        const accountChanged = (changes, area) => {
+            if (area === 'local' && changes.shiki_user) retries.clear();
+        };
+        globalThis.chrome?.storage?.onChanged?.addListener(accountChanged);
+        readSaved();
         const watchedEpisodes = new Map();
         let lastSaveTime = 0;
         let shikiIdPromise = null;
@@ -177,6 +191,7 @@
 
         // Общее место уходит в фон вместе с местным: одна запись на тайтл
         const saveShared = () => {
+            if (destroyed) return;
             const byTitle = new Map();
             for (const watched of watchedEpisodes.values()) {
                 // ID тайтла ещё определяется: запись уйдёт, когда он станет известен
@@ -211,8 +226,9 @@
         };
 
         const titleId = async () => {
+            const started = generation;
             const info = await adapter.getTitleInfo();
-            if (!info || (!info.shikimoriId && (!info.titles || info.titles.length === 0))) return null;
+            if (destroyed || started !== generation || !info || (!info.shikimoriId && (!info.titles || info.titles.length === 0))) return null;
             const anime = await resolveShikiId(info);
             return anime && anime.id ? anime.id : null;
         };
@@ -222,7 +238,7 @@
             const state = { id: null, episodes: {}, promise: null };
             state.promise = (async () => {
                 const id = await titleId();
-                if (!id) return state;
+                if (destroyed || !id) return state;
                 state.id = id;
                 saveShared();
                 const res = await window.agSendMessage({ action: 'get_shared_progress', id });
@@ -251,10 +267,12 @@
         const rememberWatching = async (key) => {
             if (rememberedEpisodes.has(key)) return;
             rememberedEpisodes.add(key);
+            const started = generation;
             try {
                 const info = await adapter.getTitleInfo();
-                if (!info) return;
+                if (destroyed || started !== generation || !info) return;
                 const anime = await resolveShikiId(info).catch(() => null);
+                if (destroyed || started !== generation) return;
                 window.agSendMessage({
                     action: 'add_watch_history',
                     item: {
@@ -269,40 +287,44 @@
         };
 
         const commitEpisode = async (episode, watched) => {
+            const started = generation;
             const info = await adapter.getTitleInfo();
-            if (!info || (!info.shikimoriId && (!info.titles || info.titles.length === 0))) return;
+            if (destroyed || started !== generation || !info || (!info.shikimoriId && (!info.titles || info.titles.length === 0))) return;
 
             const key = `${info.pageKey}#${episode}`;
-            if (syncedEpisodes.has(key)) return;
+            if (syncedEpisodes.has(key) || retries.get(key) > Date.now()) return;
             syncedEpisodes.add(key);
-
-            const anime = await resolveShikiId(info);
-            if (!anime) {
-                console.warn(`[Anime+][${adapter.site}] Shikimori ID not resolved for`, info.titles);
-                syncedEpisodes.delete(key); // дадим шанс повторить на следующем событии
-                shikiIdPromise = null;
-                return;
-            }
-
-            const res = await window.agSendMessage({
-                action: 'shiki_sync_progress',
-                shikimoriId: anime.id,
-                episode: parseInt(episode, 10) || 1,
-                status: 'watching'
-            });
-
-            if (res && res.success) {
-                // Серия отмечена: при пересмотре участки считаются заново, место остановки остаётся
-                watched.done = true;
-                watched.ranges = [];
-                watched.dirty = true;
-                saveWatched();
-                if (window.showAgToast && !res.noop) {
-                    window.showAgToast(`Shikimori: серия ${episode} отмечена ✓`);
+            try {
+                const anime = await resolveShikiId(info);
+                if (destroyed || started !== generation) return;
+                if (!anime) {
+                    shikiIdPromise = null;
+                    return;
                 }
-            } else if (res && res.reason !== 'not_logged_in') {
-                console.warn(`[Anime+][${adapter.site}] Shikimori sync failed:`, res);
-                syncedEpisodes.delete(key);
+                const res = await window.agSendMessage({
+                    action: 'shiki_sync_progress',
+                    shikimoriId: anime.id,
+                    episode: parseInt(episode, 10) || 1,
+                    status: 'watching'
+                });
+                if (destroyed || started !== generation) return;
+                if (res?.success) {
+                    watched.done = true;
+                    watched.ranges = [];
+                    watched.dirty = true;
+                    saveWatched();
+                    if (window.showAgToast && !res.noop) window.showAgToast(`Shikimori: серия ${episode} отмечена ✓`);
+                } else if (res?.queued) {
+                    // Повтором занимается фон, который помнит владельца записи.
+                    watched.queued = true;
+                }
+            } catch (err) {
+                if (started === generation) shikiIdPromise = null;
+            } finally {
+                if (!watched.done && !watched.queued) {
+                    syncedEpisodes.delete(key);
+                    if (!destroyed && started === generation) retries.set(key, Date.now() + 30000);
+                }
             }
         };
 
@@ -318,7 +340,9 @@
                 const episode = adapter.getEpisode(e.data.episode != null ? String(e.data.episode) : null) || '1';
                 const key = `${location.pathname}#${episode}`;
                 const { source, origin } = e;
+                const started = generation;
                 sharedSoon().then((state) => {
+                    if (destroyed || started !== generation) return;
                     const local = getWatched(key);
                     const far = state && state.episodes[episode];
                     // Свежее то место, где серию смотрели последней, на каком бы сайте это ни было
@@ -384,7 +408,7 @@
             const reachedEnd = longEnough && st.lastTime !== null && st.lastTime / st.duration >= WATCHED_RATIO;
 
             if (reallyWatched && (reachedEnd || ev.ended)) {
-                commitEpisode(episode, watched);
+                commitEpisode(episode, watched).catch(() => {});
             }
         };
 
@@ -393,7 +417,11 @@
 
         const api = {
             destroy() {
+                if (destroyed) return;
                 saveWatched();
+                destroyed = true;
+                generation++;
+                globalThis.chrome?.storage?.onChanged?.removeListener?.(accountChanged);
                 window.removeEventListener('message', onMessage);
                 window.removeEventListener('pagehide', saveWatched);
                 sources = new WeakMap();
@@ -401,6 +429,7 @@
             },
             // Сброс кэша ID при смене тайтла без перезагрузки
             resetTitle() {
+                generation++;
                 saveWatched();
                 shikiIdPromise = null;
                 shikiIdPageKey = null;

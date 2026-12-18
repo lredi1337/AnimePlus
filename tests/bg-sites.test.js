@@ -56,7 +56,7 @@ test('yani: точное совпадение по ID Shikimori, а не по н
     const { ctx } = makeBackground({ fetchMap: { '/api/search': read('tests/fixtures/yani-api-search.json') } });
     // По названию «Фрирен» подходят 4 тайтла — ID однозначно выбирает 2-й сезон
     const url = await ctx.resolveSiteUrl('yummy_ru', { titles: ['Провожающая в последний путь Фрирен'], year: '2026', shikimoriId: 59978 });
-    assert.equal(url, 'https://ru.yummyani.me/catalog/item/provozhayuschaya-v-posledniy-put-friren-2');
+    assert.equal(url, 'https://ru.yummy-ani.me/catalog/item/provozhayuschaya-v-posledniy-put-friren-2');
 });
 
 test('yani: неизвестный ID → null (без угадывания по названию)', async () => {
@@ -70,8 +70,8 @@ test('resolveAllSites: результат по каждому сайту, отр
     const query = { titles: ['Провожающая в последний путь Фрирен'], year: '2023', shikimoriId: 52991 };
     const results = await ctx.resolveAllSites(query, { siteIds: ['yummy_ru', 'yummy_old'] });
     assert.deepEqual(JSON.parse(JSON.stringify(results.map(r => [r.siteId, r.url]))), [
-        ['yummy_ru', 'https://ru.yummyani.me/catalog/item/provozhayushchaya-posledniy-put-friren'],
-        ['yummy_old', 'https://old.yummyani.me/catalog/item/provozhayushchaya-posledniy-put-friren']
+        ['yummy_ru', 'https://ru.yummy-ani.me/catalog/item/provozhayushchaya-posledniy-put-friren'],
+        ['yummy_old', 'https://old.yummy-ani.me/catalog/item/provozhayushchaya-posledniy-put-friren']
     ]);
     const before = fetched.length;
     await ctx.resolveAllSites(query, { siteIds: ['yummy_ru', 'yummy_old'] });

@@ -95,7 +95,11 @@ export async function handleFeedback(request, env, { fromSite = false } = {}) {
 
     await env.DB.batch([
         env.DB.prepare('INSERT INTO feedback_log (reporter, digest, ts) VALUES (?, ?, ?)').bind(reporter, digest, now),
-        env.DB.prepare('DELETE FROM feedback_log WHERE ts < ?').bind(now - KEEP_MS)
+        feedbackCleanup(env, now)
     ]);
     return { status: 200, body: { ok: true } };
+}
+
+export function feedbackCleanup(env, now = Date.now()) {
+    return env.DB.prepare('DELETE FROM feedback_log WHERE ts < ?').bind(now - KEEP_MS);
 }

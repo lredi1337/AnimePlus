@@ -1,5 +1,5 @@
 // Сборка ZIP для Chrome Web Store: node tools/build-store-zip.js
-// В архив идут файлы из git и новые, ещё не добавленные. Новые сборка перечисляет, а игнорируемые не берёт.
+// В архив входят только отслеживаемые Git файлы. Незарегистрированные файлы проверяем до сборки.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -20,7 +20,7 @@ const gitFiles = (root, ...args) => execFileSync('git', ['ls-files', '-z', ...ar
     .split('\0').filter(Boolean).filter(isStoreFile).filter(file => fs.existsSync(path.join(root, file)));
 
 function storeFiles(root = ROOT) {
-    return [...gitFiles(root), ...untrackedStoreFiles(root)].sort();
+    return gitFiles(root).sort();
 }
 
 function untrackedStoreFiles(root = ROOT) {
@@ -83,17 +83,18 @@ function makeZip(entries) {
 
 function build(root = ROOT) {
     const { version } = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+    const untracked = untrackedStoreFiles(root);
+    if (untracked.length) throw new Error(`Проверьте файлы вне Git перед сборкой: ${untracked.join(', ')}`);
     const files = storeFiles(root);
     const zip = makeZip(files.map(name => ({ name, data: fs.readFileSync(path.join(root, name)) })));
     const target = path.join(root, `AnimePlus-${version}.zip`);
     fs.writeFileSync(target, zip);
-    return { target, count: files.length, size: zip.length, untracked: untrackedStoreFiles(root) };
+    return { target, count: files.length, size: zip.length, untracked };
 }
 
 if (require.main === module) {
-    const { target, count, size, untracked } = build();
+    const { target, count, size } = build();
     console.log(`${path.basename(target)}: ${count} файлов, ${(size / 1024 / 1024).toFixed(2)} МБ`);
-    if (untracked.length) console.log(`Ещё не в git, но в архиве: ${untracked.join(', ')}`);
 }
 
 module.exports = { isStoreFile, storeFiles, makeZip };

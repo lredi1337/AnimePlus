@@ -194,7 +194,10 @@ test('обложка берётся из кэша, иначе из GraphQL, и �
     const res = (await fresh.send({ action: 'resolve_jutsu_cover', id: 5, russian: 'Новый' })).response;
     assert.equal(res.poster, 'https://shikimori.io/m/5.jpg');
     await new Promise(r => setTimeout(r, 10));
-    assert.equal(fresh.local.ag_schedule_covers_cache['новый'], 'https://shikimori.io/m/5.jpg');
+    assert.equal(fresh.local.ag_schedule_covers_cache['id:5'], 'https://shikimori.io/m/5.jpg');
+
+    const byId = await fresh.send({ action: 'resolve_jutsu_cover', id: 5 });
+    assert.equal(byId.response.poster, res.poster);
 
     const nothing = loadBackground();
     assert.deepEqual(plain((await nothing.send({ action: 'resolve_jutsu_cover' })).response), { poster: null, url: null });
@@ -244,7 +247,7 @@ test('сбой хранилища не оставляет отправителя
         return race.response;
     };
     assert.equal((await reply('shiki_get_status')).isLoggedIn, false);
-    assert.equal((await reply('reset_today_count')).success, true);
+    assert.equal((await reply('reset_today_count')).success, false, 'без чтения владельца сброс не подтверждается');
 });
 
 test('«Войти» принимается только со страницы расширения', async () => {

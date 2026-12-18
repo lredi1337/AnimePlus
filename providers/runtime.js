@@ -94,7 +94,12 @@
             Object.assign(settings, await window.getSettings());
             const isEnabled = window.AgSites.isEnabled(settings, site.id);
             if (wasEnabled !== isEnabled) {
-                if (isEnabled) mount(); else unmount();
+                if (isEnabled) mount();
+                else {
+                    unmount();
+                    tracker?.destroy();
+                    tracker = null;
+                }
             }
         });
 

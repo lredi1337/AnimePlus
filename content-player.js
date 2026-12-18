@@ -638,9 +638,20 @@
             }
         }
     };
-    new MutationObserver(onPlayerChange).observe(document.body, { childList: true, subtree: true });
+    // Объединяем серии изменений разметки. При появлении видео привязываемся сразу.
+    let pendingPlayerScan = null;
+    const scanPlayer = () => {
+        clearTimeout(pendingPlayerScan);
+        pendingPlayerScan = null;
+        onPlayerChange();
+    };
+    new MutationObserver(records => {
+        if (records.some(record => Array.from(record.addedNodes).some(node => node.nodeName === 'VIDEO'))) scanPlayer();
+        else if (pendingPlayerScan === null) pendingPlayerScan = setTimeout(scanPlayer, 50);
+    }).observe(document.body, { childList: true, subtree: true });
     // Чужие плееры создают видео по-разному, в том числе в Shadow DOM, куда наблюдатель не заглядывает
-    if (!isKodik) setInterval(onPlayerChange, 1000);
+    if (!isKodik && player.deep) setInterval(scanPlayer, 1000);
+    scanPlayer();
 
     // Звук, ход просмотра и место остановки (modules/player/frame/sound.js, progress.js)
     const sound = globalThis.AgFrameSound.create({ getSettings: () => settings, adState: (v) => player.adState(v) });

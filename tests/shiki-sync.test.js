@@ -9,7 +9,7 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 function loadBg({ store = {}, route = () => json({}) } = {}) {
     const local = { shiki_access_token: 't', shiki_token_expires_at: 9999999999, shiki_user: { id: 1 }, ...store };
     const area = (data) => ({
-        get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter(k => k in data).map(k => [k, data[k]])),
+        get: async (keys) => structuredClone(Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter(k => k in data).map(k => [k, data[k]]))),
         set: async (obj) => { Object.assign(data, obj); },
         remove: async (keys) => { (Array.isArray(keys) ? keys : [keys]).forEach(k => delete data[k]); }
     });
@@ -79,7 +79,7 @@ test('нет сети: серия сохраняется и уходит при 
     const res = await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
     assert.equal(res.success, false);
     assert.equal(res.queued, true);
-    assert.ok(t.local.shiki_sync_queue[21]);
+    assert.ok(t.local.shiki_sync_queue['1:21']);
 
     offline = false;
     await t.ctx.flushShikiSyncQueue();
@@ -92,7 +92,7 @@ test('в очереди по тайтлу остаётся самая дальн
     const t = loadBg({ route: server.route });
     await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
     await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 3, status: 'watching' });
-    assert.equal(t.local.shiki_sync_queue[21].episode, 5);
+    assert.equal(t.local.shiki_sync_queue['1:21'].episode, 5);
 });
 
 test('сервер всё ещё лежит: запись остаётся в очереди', async () => {
@@ -100,7 +100,7 @@ test('сервер всё ещё лежит: запись остаётся в о
     const t = loadBg({ route: server.route });
     await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
     await t.ctx.flushShikiSyncQueue();
-    assert.equal(t.local.shiki_sync_queue[21].episode, 5);
+    assert.equal(t.local.shiki_sync_queue['1:21'].episode, 5);
 });
 
 test('старая запись очереди удаляется без отправки', async () => {
@@ -133,7 +133,7 @@ test('список Shikimori не прочитан: новая запись не
 
 test('успешная отправка заодно отправляет накопленное', async () => {
     const server = rateServer();
-    const t = loadBg({ route: server.route, store: { shiki_sync_queue: { 30: { shikimoriId: 30, episode: 2, status: 'watching', at: Date.now() } } } });
+    const t = loadBg({ route: server.route, store: { shiki_sync_queue: { '1:30': { owner: 1, shikimoriId: 30, episode: 2, status: 'watching', at: Date.now() } } } });
     await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
     await t.ctx.flushShikiSyncQueue();
     assert.deepEqual(server.saved.map(s => s.id).sort(), [21, 30]);
@@ -176,4 +176,91 @@ test('после обновления от уведомлений не оста�
     assert.deepEqual(t.log.alarmsCleared, ['check_new_episodes_alarm']);
     for (const key of ['shiki_aired_seen', 'notified_episodes', 'notified_episodes_history', 'active_notifications_map']) assert.equal(key in t.local, false, key);
     assert.deepEqual(JSON.parse(JSON.stringify(t.local.ag_settings)), { autoNext: false }, 'остальные настройки целы');
+});
+
+test('очередь переживает выход и ждёт своего пользователя, старые записи без владельца не уходят', async () => {
+    const server = rateServer();
+    const t = loadBg({ route: server.route, store: { shiki_sync_queue: { 9: { shikimoriId: 9, episode: 3, at: Date.now() } } } });
+    await t.ctx.queueShikiSync({ shikimoriId: 21, episode: 5 });
+    await t.ctx.logoutShiki();
+    await t.ctx.flushShikiSyncQueue();
+    assert.ok(t.local.shiki_sync_queue['1:21']);
+    await t.ctx.saveShikiAuth({ shiki_user: { id: 2 }, shiki_access_token: 'two' });
+    await t.ctx.queueShikiSync({ shikimoriId: 21, episode: 2 });
+    await t.ctx.flushShikiSyncQueue();
+    assert.deepEqual(server.saved, [{ id: 21, episodes: 2 }]);
+    assert.ok(t.local.shiki_sync_queue['1:21']);
+    const restart = loadBg({ route: server.route, store: { shiki_sync_queue: structuredClone(t.local.shiki_sync_queue) } });
+    await restart.ctx.flushShikiSyncQueue();
+    await restart.ctx.flushShikiSyncQueue();
+    assert.deepEqual(server.saved, [{ id: 21, episodes: 2 }, { id: 21, episodes: 5 }]);
+    assert.deepEqual(Object.keys(restart.local.shiki_sync_queue), ['9']);
+});
+
+test('смена аккаунта во время запроса не переносит отметку', async () => {
+    const server = rateServer();
+    const t = loadBg({ route: (url, options) => {
+        if (url.includes('user_rates') && !options.method) t.local.shiki_user = { id: 2 };
+        return server.route(url, options);
+    } });
+    await t.ctx.syncShikiProgress({ shikimoriId: 8, episode: 4 });
+    assert.equal(server.saved.length, 0);
+    assert.ok(t.local.shiki_sync_queue['1:8']);
+});
+
+test('лимит очереди вытесняет самую старую запись, а не наименьший номер', async () => {
+    const t = loadBg();
+    for (const id of [999, ...Array.from({ length: 200 }, (_, i) => i + 1)]) {
+        await t.ctx.queueShikiSync({ shikimoriId: id, episode: 1 });
+    }
+    assert.equal(Object.keys(t.local.shiki_sync_queue).length, 200);
+    assert.ok(t.local.shiki_sync_queue['1:1']);
+    assert.equal(t.local.shiki_sync_queue['1:999'], undefined);
+});
+
+test('параллельные отметки и история сохраняются, дневной счётчик принадлежит аккаунту', async () => {
+    const t = loadBg();
+    await Promise.all([21, 22, 21].map(id => t.ctx.bumpTodayCounter(id, 1)));
+    assert.equal((await t.ctx.getShikiStatus()).todayCount, 2);
+    t.local.shiki_user = { id: 2 };
+    assert.equal((await t.ctx.getShikiStatus()).todayCount, 0);
+    t.local.shiki_user = { id: 1 };
+    assert.equal((await t.ctx.resetTodayCount()).success, true);
+    assert.equal((await t.ctx.getShikiStatus()).todayCount, 0);
+    await Promise.all([1, 2].map(id => t.ctx.addToWatchHistory({ id, name: String(id) })));
+    assert.equal(t.local.ag_watch_history.length, 2);
+});
+
+test('301 тайтл, пересечение страниц и сбой второй страницы', async () => {
+    let fail = false;
+    const t = loadBg({ route: url => {
+        const page = new URL(url).searchParams.get('page');
+        if (page === '2') return fail ? json({}, 500) : json([{ target_id: 300 }, { target_id: 301 }]);
+        return json(Array.from({ length: 300 }, (_, i) => ({ target_id: i + 1 })));
+    } });
+    assert.equal(Object.keys(await t.ctx.getShikiWatchingProgress()).length, 301);
+    fail = true;
+    t.local.shiki_list_cache_watching = [{ name: 'legacy' }];
+    t.local.shiki_list_cache_1_watching = [{ name: 'own' }];
+    assert.equal((await t.ctx.getShikiWatchingList()).items[0].name, 'own');
+    t.local.shiki_user = { id: 2 };
+    assert.equal((await t.ctx.getShikiWatchingList()).success, false);
+});
+
+test('фоновая очистка удаляет просроченные места, ошибку записи можно перехватить и повторить', async () => {
+    const t = loadBg({ store: { ag_shared_progress: { old: { ts: 1 }, recent: { ts: Date.now() } } } });
+    await t.ctx.pruneSharedProgress();
+    assert.deepEqual(Object.keys(t.local.ag_shared_progress), ['recent']);
+    await assert.rejects(t.ctx.updateStorageObject('retry', () => { throw Error('write'); }), /write/);
+    await t.ctx.updateStorageObject('retry', o => { o.ok = true; });
+    assert.ok(t.local.retry.ok);
+});
+
+test('запоздалый ответ профиля не заменяет новый аккаунт', async () => {
+    const t = loadBg({ store: { shiki_user: null }, route: async () => {
+        await t.ctx.saveShikiAuth({ shiki_access_token: 'two', shiki_user: { id: 2 } });
+        return json({ id: 1 });
+    } });
+    assert.equal((await t.ctx.getShikiStatus()).user.id, 2);
+    assert.equal(t.local.shiki_user.id, 2);
 });

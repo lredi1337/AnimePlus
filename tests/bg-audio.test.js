@@ -129,3 +129,19 @@ test('чистка заведена по будильнику один раз и
     assert.equal((await store.keys()).length, 0);
     assert.equal(typeof ctx.pruneAudioCache, 'function');
 });
+
+test('индекс отпечатков не перечитывает все ключи для каждой серии', async () => {
+    const caches = fakeCaches();
+    const cache = await caches.open('ap-audio-fingerprints-v1');
+    const keys = cache.keys;
+    let scans = 0;
+    cache.keys = () => { scans++; return keys(); };
+    caches.open = async () => cache;
+    const { ctx } = load({ caches, reply: () => json({}) });
+    for (const episode of [1, 2, 3, 4]) {
+        await ctx.saveEpisodePrint({ title: 7, part: 'op', episode, print: { fp: 'a' } });
+    }
+    const prints = await ctx.getEpisodePrints({ title: 7, part: 'op', episode: 5 });
+    assert.equal(prints.length, 3);
+    assert.equal(scans, 1);
+});

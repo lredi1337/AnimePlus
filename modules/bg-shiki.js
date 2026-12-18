@@ -241,7 +241,20 @@ async function saveShikiAuth(values) {
     if (Object.keys(open).length > 0) await chrome.storage.local.set(open);
 }
 
-async function getShikiTokens() {
+// Профиль и данные входа лежат в разных хранилищах. Читаем и меняем их последовательно.
+// Сетевых запросов в этой очереди нет.
+let accountOperations = Promise.resolve();
+function withAccount(operation) {
+    const result = accountOperations.then(operation);
+    accountOperations = result.then(() => {}, () => {});
+    return result;
+}
+
+function getShikiTokens() {
+    return withAccount(readAccount);
+}
+
+async function readAccount() {
     const data = {
         ...await chrome.storage.local.get(['shiki_client_id', 'shiki_token_expires_at', 'shiki_user']),
         ...await readShikiSecrets()
@@ -252,14 +265,19 @@ async function getShikiTokens() {
     return data;
 }
 
-async function shikiFetch(url, options = {}, isRetry = false) {
+async function shikiFetch(url, options = {}, isRetry = false, owner = null) {
     url = toShikiApiUrl(url);
     let tokens = await getShikiTokens();
+    const checkOwner = () => {
+        if (owner != null && (!tokens.shiki_access_token || tokens.shiki_user?.id !== owner)) throw new Error('Shikimori account changed');
+    };
+    checkOwner();
 
     if (tokens.shiki_access_token && tokens.shiki_token_expires_at) {
         const now = Math.floor(Date.now() / 1000);
         if (now >= tokens.shiki_token_expires_at - 60 && tokens.shiki_refresh_token) {
             tokens = await refreshShikiToken(tokens);
+            checkOwner();
         }
     }
 
@@ -277,11 +295,12 @@ async function shikiFetch(url, options = {}, isRetry = false) {
     if ((res.status === 429 || res.status === 503) && !isRetry) {
         console.warn(`[Anime+] HTTP ${res.status} rate-limited. Waiting 1.5s before retry...`);
         await new Promise(resolve => setTimeout(resolve, 1500));
-        return shikiFetch(url, options, true);
+        return shikiFetch(url, options, true, owner);
     }
 
     if (res.status === 401 && !isRetry && tokens.shiki_refresh_token) {
         tokens = await refreshShikiToken(tokens);
+        checkOwner();
         if (tokens.shiki_access_token) {
             headers['Authorization'] = `Bearer ${tokens.shiki_access_token}`;
             res = await shikiRateFetch(url, { ...options, headers });
@@ -393,16 +412,18 @@ async function requestShikiTokenRefresh(tokens) {
         const res = await postShikiOAuthToken(payload);
         if (res.ok) {
             const data = await res.json();
-            const expiresAt = Math.floor(Date.now() / 1000) + (data.expires_in || 86400);
-            await saveShikiAuth({
-                shiki_access_token: data.access_token,
-                shiki_refresh_token: data.refresh_token,
-                shiki_token_expires_at: expiresAt,
-                shiki_auth_error: false
+            return await withAccount(async () => {
+                const current = await readAccount();
+                if (current.shiki_refresh_token !== tokens.shiki_refresh_token) return current;
+                const updated = {
+                    shiki_access_token: data.access_token,
+                    shiki_refresh_token: data.refresh_token,
+                    shiki_token_expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 86400),
+                    shiki_auth_error: false
+                };
+                await saveShikiAuth(updated);
+                return { ...current, ...updated };
             });
-            tokens.shiki_access_token = data.access_token;
-            tokens.shiki_refresh_token = data.refresh_token;
-            tokens.shiki_token_expires_at = expiresAt;
         } else if (res.status === 400 || res.status === 401) {
             if (globalThis.noteDiag) noteDiag('shiki_refresh_rejected', `HTTP ${res.status}`);
             await chrome.storage.local.set({
@@ -483,8 +504,6 @@ async function exchangeShikiCode(code, clientId, clientSecret) {
         };
         if (cleanClientSecret) storageToSet.shiki_client_secret = cleanClientSecret;
 
-        await saveShikiAuth(storageToSet);
-
         // Профиль нужен окну расширения сразу после входа: при сбое пробуем ещё раз
         const headers = { 'User-Agent': SHIKI_APP_USER_AGENT, 'Authorization': `Bearer ${tokenData.access_token}` };
         let userInfo = null;
@@ -494,7 +513,10 @@ async function exchangeShikiCode(code, clientId, clientSecret) {
                 if (userRes.ok) userInfo = await userRes.json();
             } catch (e) {}
         }
-        if (userInfo) await chrome.storage.local.set({ shiki_user: userInfo });
+        await withAccount(async () => {
+            await chrome.storage.local.remove(['shiki_user']);
+            await saveShikiAuth({ ...storageToSet, ...(userInfo ? { shiki_user: userInfo } : {}) });
+        });
 
         return { success: true, user: userInfo };
     })();
@@ -564,34 +586,35 @@ async function completeShikiAuth(code, tabId) {
     }
 }
 
-async function getShikiStatus() {
+async function accountWithProfile() {
     const tokens = await getShikiTokens();
-    if (tokens.shiki_access_token && !tokens.shiki_user) {
-        try {
-            const userRes = await shikiFetch(`${SHIKI_API_BASE}/api/users/whoami`);
-            if (userRes.ok) {
-                tokens.shiki_user = await userRes.json();
-                await chrome.storage.local.set({ shiki_user: tokens.shiki_user });
-            }
-        } catch (e) {
-            console.warn('[Anime+] Failed to auto-fetch whoami:', e);
+    if (!tokens.shiki_access_token || tokens.shiki_user) return tokens;
+    try {
+        const res = await shikiFetch(`${SHIKI_API_BASE}/api/users/whoami`);
+        if (res.ok) {
+            const profile = await res.json();
+            return withAccount(async () => {
+                const current = await readAccount();
+                if (current.shiki_access_token !== tokens.shiki_access_token || current.shiki_user) return current;
+                if (profile?.id) {
+                    await chrome.storage.local.set({ shiki_user: profile });
+                    current.shiki_user = profile;
+                }
+                return current;
+            });
         }
+    } catch (e) {
+        console.warn('[Anime+] Failed to auto-fetch whoami:', e);
     }
+    return tokens;
+}
 
-    const stored = await chrome.storage.local.get([
-        'shiki_last_sync_time',
-        'shiki_last_sync_status',
-        'shiki_auth_error',
-        'shiki_today_date',
-        'shiki_today_episodes'
-    ]);
-
-    let todayCount = 0;
-    if (stored.shiki_today_date !== localDateKey() || !Array.isArray(stored.shiki_today_episodes)) {
-        await resetTodayCount();
-    } else {
-        todayCount = stored.shiki_today_episodes.length;
-    }
+async function getShikiStatus() {
+    const tokens = await accountWithProfile();
+    const key = todayKey(tokens.shiki_user?.id);
+    const stored = await chrome.storage.local.get(['shiki_last_sync_time', 'shiki_last_sync_status', 'shiki_auth_error', key]);
+    const today = stored[key];
+    const todayCount = today?.date === localDateKey() && Array.isArray(today.episodes) ? today.episodes.length : 0;
 
     return {
         isLoggedIn: !!(tokens.shiki_access_token && tokens.shiki_user),
@@ -604,13 +627,28 @@ async function getShikiStatus() {
     };
 }
 
-async function resetTodayCount() {
-    await chrome.storage.local.set({
-        shiki_today_date: localDateKey(),
-        shiki_today_count: 0,
-        shiki_today_episodes: []
+const todayKey = id => `shiki_today_${id || 'guest'}`;
+let counterWrites = Promise.resolve();
+
+function writeCounter(owner, episode) {
+    const key = todayKey(owner);
+    const write = counterWrites.then(async () => {
+        const date = localDateKey();
+        const saved = (await chrome.storage.local.get([key]))[key];
+        const episodes = episode && saved?.date === date && Array.isArray(saved.episodes) ? [...saved.episodes] : [];
+        if (episode && !episodes.includes(episode)) episodes.push(episode);
+        await chrome.storage.local.set({
+            [key]: { date, episodes },
+            ...(episode ? { shiki_last_sync_time: Date.now(), shiki_last_sync_status: 'success', shiki_auth_error: false } : {})
+        });
+        return { success: true, todayCount: episodes.length };
     });
-    return { success: true, todayCount: 0 };
+    counterWrites = write.catch(() => {});
+    return write;
+}
+
+async function resetTodayCount() {
+    return writeCounter((await getShikiTokens()).shiki_user?.id, null);
 }
 
 async function getShikiRelated(id) {
@@ -636,7 +674,11 @@ async function getShikiRelated(id) {
     return { related };
 }
 
-async function logoutShiki() {
+function logoutShiki() {
+    return withAccount(clearShikiAccount);
+}
+
+async function clearShikiAccount() {
     // Секрет своего приложения остаётся, как и его client_id: с ними зритель входит снова
     await (await shikiVault()).remove(['shiki_access_token', 'shiki_refresh_token']);
     await chrome.storage.local.remove([
@@ -654,6 +696,25 @@ const SHIKI_LIST_LIMIT = 300;
 // Больше за один запрос /api/animes не отдаёт
 const SHIKI_ANIMES_PAGE = 50;
 
+async function watchingRates(userId, status) {
+    const rates = [];
+    const seen = new Set();
+    for (let page = 1; ; page++) {
+        const res = await shikiFetch(`${SHIKI_API_BASE}/api/v2/user_rates?user_id=${userId}&target_type=Anime&status=${status}&limit=${SHIKI_LIST_LIMIT}&page=${page}`, {}, false, userId);
+        if (!res.ok) return null;
+        const batch = await res.json();
+        if (!Array.isArray(batch)) return null;
+        const before = rates.length;
+        for (const rate of batch) {
+            if (!rate?.target_id || seen.has(rate.target_id)) continue;
+            seen.add(rate.target_id);
+            rates.push(rate);
+        }
+        if (batch.length < SHIKI_LIST_LIMIT) return rates;
+        if (rates.length === before) return null;
+    }
+}
+
 async function getShikiWatchingList(targetStatus = 'watching') {
     const tokens = await getShikiTokens();
     if (!tokens.shiki_access_token || !tokens.shiki_user || !tokens.shiki_user.id) {
@@ -661,7 +722,7 @@ async function getShikiWatchingList(targetStatus = 'watching') {
     }
     const userId = tokens.shiki_user.id;
     const cleanStatus = (targetStatus === 'rewatching') ? 'rewatching' : 'watching';
-    const cacheKey = `shiki_list_cache_${cleanStatus}`;
+    const cacheKey = `shiki_list_cache_${userId}_${cleanStatus}`;
 
     let cachedItems = null;
     try {
@@ -672,12 +733,11 @@ async function getShikiWatchingList(targetStatus = 'watching') {
     } catch (e) {}
 
     try {
-        const res = await shikiFetch(`https://shikimori.io/api/v2/user_rates?user_id=${userId}&target_type=Anime&status=${cleanStatus}&limit=${SHIKI_LIST_LIMIT}`);
-        if (res.ok) {
-            const rates = await res.json();
+        const rates = await watchingRates(userId, cleanStatus);
+        if (rates) {
             if (Array.isArray(rates) && rates.length === 0) {
                 await chrome.storage.local.set({ [cacheKey]: [] });
-                return { success: true, items: [] };
+                return { success: true, userId, items: [] };
             }
             if (Array.isArray(rates) && rates.length > 0) {
                 const animeIds = rates.map(r => r.target_id).filter(Boolean);
@@ -686,7 +746,7 @@ async function getShikiWatchingList(targetStatus = 'watching') {
                     for (let i = 0; i < animeIds.length; i += SHIKI_ANIMES_PAGE) {
                         const chunk = animeIds.slice(i, i + SHIKI_ANIMES_PAGE);
                         const animeRes = await shikiFetch(`https://shikimori.io/api/animes?ids=${chunk.join(',')}&limit=${chunk.length}`);
-                        if (!animeRes.ok) continue;
+                        if (!animeRes.ok) throw new Error('Incomplete anime list');
                         const animeList = await animeRes.json();
                         if (Array.isArray(animeList)) animeList.forEach(a => animeMap.set(a.id, a));
                     }
@@ -712,7 +772,7 @@ async function getShikiWatchingList(targetStatus = 'watching') {
 
                     await fillShikiPosters(items, { getId: i => i.animeId });
                     await chrome.storage.local.set({ [cacheKey]: items });
-                    return { success: true, items };
+                    return { success: true, userId, items };
                 }
             }
         }
@@ -721,20 +781,18 @@ async function getShikiWatchingList(targetStatus = 'watching') {
     }
 
     if (cachedItems) {
-        return { success: true, items: cachedItems, fromCache: true };
+        return { success: true, userId, items: cachedItems, fromCache: true };
     }
 
     return { success: false, reason: 'fetch_failed', items: [] };
 }
 
-/** Список «Смотрю» одним запросом: { [id тайтла]: просмотрено серий }. Без входа или при сбое сети — null */
+/** Список «Смотрю» по всем страницам: { [id тайтла]: просмотрено серий }. Без входа или при сбое сети — null */
 async function getShikiWatchingProgress() {
     try {
         const tokens = await getShikiTokens();
         if (!tokens.shiki_access_token || !tokens.shiki_user || !tokens.shiki_user.id) return null;
-        const res = await shikiFetch(`${SHIKI_API_BASE}/api/v2/user_rates?user_id=${tokens.shiki_user.id}&target_type=Anime&status=watching&limit=${SHIKI_LIST_LIMIT}`);
-        if (!res.ok) return null;
-        const rates = await res.json();
+        const rates = await watchingRates(tokens.shiki_user.id, 'watching');
         if (!Array.isArray(rates)) return null;
         return Object.fromEntries(rates.filter(r => r && r.target_id).map(r => [r.target_id, r.episodes || 0]));
     } catch (e) {
@@ -747,23 +805,8 @@ function localDateKey(d = new Date()) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-async function bumpTodayCounter(targetId, epNumber) {
-    const todayStr = localDateKey();
-    const storageData = await chrome.storage.local.get(['shiki_today_date', 'shiki_today_episodes']);
-    let todayEpisodes = Array.isArray(storageData.shiki_today_episodes) ? storageData.shiki_today_episodes : [];
-    if (storageData.shiki_today_date !== todayStr) todayEpisodes = [];
-
-    const epKey = `${targetId}_${epNumber}`;
-    if (!todayEpisodes.includes(epKey)) todayEpisodes.push(epKey);
-
-    await chrome.storage.local.set({
-        shiki_last_sync_time: Date.now(),
-        shiki_last_sync_status: 'success',
-        shiki_auth_error: false,
-        shiki_today_date: todayStr,
-        shiki_today_episodes: todayEpisodes,
-        shiki_today_count: todayEpisodes.length
-    });
+async function bumpTodayCounter(targetId, epNumber, owner) {
+    return writeCounter(owner ?? (await getShikiTokens()).shiki_user?.id, `${targetId}_${epNumber}`);
 }
 
 // Определение ID тайтла на Shikimori по набору названий (оригинал, русское, синонимы) и году.
@@ -854,23 +897,14 @@ async function searchShikimoriAnime(query) {
     }));
 }
 
-async function updateShikiUserRate({ shikimoriId, episode, status }) {
-    let tokens = await getShikiTokens();
-    if (tokens.shiki_access_token && !tokens.shiki_user) {
-        try {
-            const userRes = await shikiFetch('https://shikimori.io/api/users/whoami');
-            if (userRes.ok) {
-                tokens.shiki_user = await userRes.json();
-                await chrome.storage.local.set({ shiki_user: tokens.shiki_user });
-            }
-        } catch (e) {}
-    }
-
+async function updateShikiUserRate({ shikimoriId, episode, status, owner }) {
+    const tokens = await getShikiTokens();
     if (!tokens.shiki_access_token || !tokens.shiki_user || !tokens.shiki_user.id) {
         return { success: false, reason: 'not_logged_in' };
     }
 
     const userId = tokens.shiki_user.id;
+    if (owner != null && userId !== owner) return { success: false, reason: 'account_changed' };
     const targetId = parseInt(shikimoriId);
     if (!targetId) return { success: false, reason: 'invalid_id' };
 
@@ -901,7 +935,7 @@ async function updateShikiUserRate({ shikimoriId, episode, status }) {
         && targetStatus !== 'rewatching'
         && (parseInt(existingRate.episodes) || 0) >= epNumber;
     if (isNoop) {
-        await bumpTodayCounter(targetId, epNumber);
+        await bumpTodayCounter(targetId, epNumber, userId);
         return { success: true, noop: true, rate: existingRate };
     }
 
@@ -921,18 +955,18 @@ async function updateShikiUserRate({ shikimoriId, episode, status }) {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
-        });
+        }, false, userId);
     } else {
         saveRes = await shikiFetch(`https://shikimori.io/api/v2/user_rates`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
-        });
+        }, false, userId);
     }
 
     if (saveRes.ok) {
         const savedData = await saveRes.json();
-        await bumpTodayCounter(targetId, epNumber);
+        await bumpTodayCounter(targetId, epNumber, userId);
         return { success: true, rate: savedData };
     } else {
         const errText = await saveRes.text();
@@ -956,34 +990,53 @@ function isRetryableStatus(status) {
     return status === 429 || status >= 500;
 }
 
-function queueShikiSync({ shikimoriId, episode, status }) {
-    return updateStorageObject(SHIKI_SYNC_QUEUE_KEY, (queue) => {
-        const known = queue[shikimoriId];
-        if (!known || episode >= known.episode) queue[shikimoriId] = { shikimoriId, episode, status, at: Date.now() };
-    }, { maxEntries: 200 });
+function pruneSyncQueue(queue, now) {
+    for (const [key, entry] of Object.entries(queue)) {
+        if (!entry || !(entry.at > now - SHIKI_SYNC_KEEP_MS)) delete queue[key];
+    }
 }
 
-function forgetShikiSync(shikimoriId, episode) {
+async function queueShikiSync({ shikimoriId, episode, status, owner }) {
+    owner ??= (await getShikiTokens()).shiki_user?.id;
+    if (!owner) return;
     return updateStorageObject(SHIKI_SYNC_QUEUE_KEY, (queue) => {
-        const known = queue[shikimoriId];
-        if (known && known.episode <= episode) delete queue[shikimoriId];
+        const now = Date.now();
+        pruneSyncQueue(queue, now);
+        const key = `${owner}:${shikimoriId}`;
+        const known = queue[key];
+        if (!known || episode >= known.episode) queue[key] = { owner, shikimoriId, episode, status, at: now };
+        const own = Object.keys(queue).filter(k => queue[k].owner === owner);
+        if (own.length > 200) {
+            own.sort((a, b) => queue[a].at - queue[b].at);
+            for (const old of own.slice(0, -200)) delete queue[old];
+            if (globalThis.noteDiag) noteDiag('shiki_queue_full', '200');
+        }
+    });
+}
+
+function forgetShikiSync(owner, shikimoriId, episode) {
+    return updateStorageObject(SHIKI_SYNC_QUEUE_KEY, (queue) => {
+        const key = `${owner}:${shikimoriId}`;
+        if (queue[key]?.episode <= episode) delete queue[key];
     });
 }
 
 async function syncShikiProgress({ shikimoriId, episode, status }) {
+    const owner = (await accountWithProfile()).shiki_user?.id;
+    if (!owner) return { success: false, reason: 'not_logged_in' };
     let res;
     try {
-        res = await updateShikiUserRate({ shikimoriId, episode, status });
+        res = await updateShikiUserRate({ owner, shikimoriId, episode, status });
     } catch (err) {
         res = { success: false, retryable: true, error: err.message };
     }
     if (res.retryable) {
         if (globalThis.noteDiag) noteDiag('shiki_sync_queued', res.status ? `HTTP ${res.status}` : res.error);
-        await queueShikiSync({ shikimoriId, episode, status });
+        await queueShikiSync({ owner, shikimoriId, episode, status });
         return { ...res, queued: true };
     }
     if (res.success) {
-        await forgetShikiSync(shikimoriId, episode);
+        await forgetShikiSync(owner, shikimoriId, episode);
         flushShikiSyncQueue().catch(() => {});
     }
     return res;
@@ -997,27 +1050,25 @@ function flushShikiSyncQueue() {
 }
 
 async function sendQueuedShikiSync() {
-    const { [SHIKI_SYNC_QUEUE_KEY]: queue = {} } = await chrome.storage.local.get([SHIKI_SYNC_QUEUE_KEY]);
-    const entries = Object.values(queue).sort((a, b) => a.at - b.at);
+    const queue = await updateStorageObject(SHIKI_SYNC_QUEUE_KEY, current => { pruneSyncQueue(current, Date.now()); });
+    const owner = (await getShikiTokens()).shiki_user?.id;
+    if (!owner) return;
+    // Старые записи без владельца истекут сами. Назначать их текущему аккаунту нельзя.
+    const entries = Object.values(queue).filter(e => e.owner === owner).sort((a, b) => a.at - b.at);
     for (const entry of entries) {
-        const expired = Date.now() - entry.at > SHIKI_SYNC_KEEP_MS;
-        if (!expired) {
-            let res;
-            try {
-                res = await updateShikiUserRate(entry);
-            } catch (e) {
-                return; // Сети нет: остальные записи ждут следующей проверки
-            }
-            if (res.retryable) return;
-        }
-        await updateStorageObject(SHIKI_SYNC_QUEUE_KEY, (current) => {
-            const known = current[entry.shikimoriId];
-            if (known && known.episode <= entry.episode) delete current[entry.shikimoriId];
-        });
+        const res = await updateShikiUserRate(entry).catch(() => null);
+        if (!res || res.retryable || res.reason === 'not_logged_in' || res.reason === 'account_changed' || res.status === 401) return;
+        await forgetShikiSync(owner, entry.shikimoriId, entry.episode);
     }
 }
 
-async function addToWatchHistory(item) {
+let historyWrites = Promise.resolve();
+function addToWatchHistory(item) {
+    historyWrites = historyWrites.then(() => appendWatchHistory(item));
+    return historyWrites;
+}
+
+async function appendWatchHistory(item) {
     if (!item || (!item.russian && !item.name)) return;
     try {
         const data = await chrome.storage.local.get(['ag_watch_history']);
@@ -1052,6 +1103,15 @@ const SHARED_PROGRESS_KEY = 'ag_shared_progress';
 const SHARED_PROGRESS_MAX = 400;
 const SHARED_PROGRESS_TTL = 30 * 24 * 60 * 60 * 1000;
 const SHARED_EPISODE = /^[\w.-]{1,12}$/;
+
+function pruneSharedProgress() {
+    return updateStorageObject(SHARED_PROGRESS_KEY, all => {
+        const cutoff = Date.now() - SHARED_PROGRESS_TTL;
+        for (const [key, item] of Object.entries(all)) {
+            if (!(item?.ts > cutoff)) delete all[key];
+        }
+    });
+}
 
 async function getSharedProgress(id) {
     const animeId = parseInt(id, 10);
@@ -1212,7 +1272,8 @@ const OLD_NOTIFICATION_KEYS = ['shiki_aired_seen', 'notified_episodes', 'notifie
 
 async function removeNotificationLeftovers() {
     await chrome.alarms.clear('check_new_episodes_alarm');
-    await chrome.storage.local.remove(OLD_NOTIFICATION_KEYS);
+    await chrome.storage.local.remove([...OLD_NOTIFICATION_KEYS, 'shiki_list_cache_watching', 'shiki_list_cache_rewatching',
+        'shiki_today_date', 'shiki_today_episodes', 'shiki_today_count']);
     const { ag_settings: settings } = await chrome.storage.local.get(['ag_settings']);
     if (settings && 'notif_enabled' in settings) {
         delete settings.notif_enabled;
@@ -1221,14 +1282,22 @@ async function removeNotificationLeftovers() {
 }
 
 try {
+    chrome.storage.onChanged?.addListener((changes, area) => {
+        if (area === 'local' && changes.shiki_user?.newValue?.id) flushShikiSyncQueue().catch(() => {});
+    });
     chrome.alarms.onAlarm.addListener((alarm) => {
-        if (alarm.name === SHIKI_RETRY_ALARM) flushShikiSyncQueue().catch(() => {});
+        if (alarm.name === SHIKI_RETRY_ALARM) {
+            flushShikiSyncQueue().catch(() => {});
+            pruneSharedProgress().catch(() => {});
+        }
     });
     chrome.runtime.onInstalled.addListener(() => {
         removeNotificationLeftovers().catch(() => {});
+        pruneSharedProgress().catch(() => {});
         ensureRetryAlarm();
     });
     chrome.runtime.onStartup.addListener(() => {
+        pruneSharedProgress().catch(() => {});
         ensureRetryAlarm();
         flushShikiSyncQueue().catch(() => {});
     });

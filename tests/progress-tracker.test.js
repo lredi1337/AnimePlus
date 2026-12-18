@@ -14,6 +14,8 @@ function makeStorage() {
 // far — место остановки в фоне, общее для всех сайтов: { [id]: { [серия]: { position, ts } } }
 function makeEnv({ getEpisode = () => '3', localStorage = makeStorage(), syncResult = { success: true }, far = {}, pathname = '/anime/strazhi-grobnits-4148', farFails = false } = {}) {
     const listeners = [];
+    let onChange;
+    const chrome = { storage: { onChanged: { addListener(fn) { onChange = fn; }, removeListener() { onChange = null; } } } };
     const log = [];
     let pagehide = () => {};
     const window = {
@@ -36,7 +38,7 @@ function makeEnv({ getEpisode = () => '3', localStorage = makeStorage(), syncRes
             return null;
         }
     };
-    loadInContext([isValidOriginSource(), 'modules/progress-tracker.js'], { window, location: { origin: 'https://animego.me', pathname, href: 'https://animego.me/anime/strazhi-grobnits-4148' } });
+    loadInContext([isValidOriginSource(), 'modules/progress-tracker.js'], { window, chrome, location: { origin: 'https://animego.me', pathname, href: 'https://animego.me/anime/strazhi-grobnits-4148' } });
     const tracker = window.agInitProgressTracker({
         site: 'test',
         getEpisode,
@@ -48,7 +50,7 @@ function makeEnv({ getEpisode = () => '3', localStorage = makeStorage(), syncRes
         post({ key: 'kodik_player_duration_update', value: duration });
         for (let t = from; t <= to; t++) post({ key: 'kodik_player_time_update', value: t });
     };
-    return { post, playKodik, log, tracker, far, leavePage: () => pagehide(), syncs: () => log.filter(m => m.action === 'shiki_sync_progress') };
+    return { post, playKodik, log, tracker, far, login: () => onChange({ shiki_user: {} }, 'local'), leavePage: () => pagehide(), syncs: () => log.filter(m => m.action === 'shiki_sync_progress') };
 }
 
 test('Kodik: 80% просмотра → ровно одна синхронизация с верными данными', async () => {
@@ -394,4 +396,35 @@ test('первые секунды серии не выдаются другим 
     env.leavePage();
     await flush();
     assert.equal(far[62218]['3'].position, 400);
+});
+
+test('после входа без перезагрузки повтор разрешён, без входа нет повторов каждую секунду', async () => {
+    const syncResult = { success: false, reason: 'not_logged_in' };
+    const env = makeEnv({ syncResult });
+    env.playKodik(1, 1200);
+    await flush();
+    env.playKodik(1201, 1210);
+    await flush();
+    assert.equal(env.syncs().length, 1);
+    syncResult.success = true;
+    env.login();
+    env.playKodik(1211, 1220);
+    await flush();
+    assert.equal(env.syncs().length, 2);
+});
+
+test('при старте просроченная запись удаляется без просмотра', async () => {
+    const localStorage = makeStorage();
+    localStorage.setItem('ag_watch_progress', JSON.stringify({ '/show#7': { position: 42, ts: Date.now() - 31 * 864e5 } }));
+    const env = makeEnv({ localStorage, pathname: '/show' });
+    assert.equal(await env.tracker.lastWatched(), null);
+    assert.deepEqual(JSON.parse(localStorage.getItem('ag_watch_progress')), {});
+});
+
+test('после отключения сообщения плеера не сохраняются', async () => {
+    const env = makeEnv();
+    env.tracker.destroy();
+    env.playKodik(1, 1300);
+    await flush();
+    assert.equal(env.log.length, 0);
 });

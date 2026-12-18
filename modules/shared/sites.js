@@ -34,12 +34,12 @@
         },
         {
             id: 'yummy_ru', name: 'YummyAnime', short: 'YA', color: '#f59e0b',
-            hosts: ['ru.yummyani.me'], home: 'https://ru.yummyani.me',
+            hosts: ['ru.yummy-ani.me', 'ru.yummyani.me'], home: 'https://ru.yummy-ani.me',
             platform: 'yani', spa: true
         },
         {
             id: 'yummy_old', name: 'YummyAnime Old', short: 'YO', color: '#d97706',
-            hosts: ['old.yummyani.me'], home: 'https://old.yummyani.me',
+            hosts: ['old.yummy-ani.me', 'old.yummyani.me'], home: 'https://old.yummy-ani.me',
             platform: 'yani'
         },
         {

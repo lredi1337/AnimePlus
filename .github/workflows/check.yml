@@ -22,3 +22,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run zip
+      - run: unzip -t AnimePlus-*.zip

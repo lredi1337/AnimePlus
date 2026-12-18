@@ -7,3 +7,6 @@ workers_dev = true
 binding = "DB"
 database_name = "animeplus-timings"
 database_id = "cbf19099-adae-4810-8cce-d8e7ec0c5de2"
+
+[triggers]
+crons = ["0 * * * *"]
