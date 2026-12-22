@@ -654,7 +654,8 @@
             // Поле внутри Shadow DOM (значок лисы) снаружи выглядит его хозяином: смотрим настоящую цель
             const t = e.composedPath()[0];
             if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-            const action = window.agKeyAction(e, keys);
+            const full = fsContainer || document.fullscreenElement;
+            const action = window.agKeyAction(e, keys) || (full && e.code === 'Space' ? 'pause' : null);
             if (!action) return;
             if (PAGE_KEYS.test(keys[action]) && !fsContainer && !document.fullscreenElement) return;
             e.preventDefault();

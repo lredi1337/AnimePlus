@@ -19,7 +19,7 @@
      * player — адаптер плеера, link — связь со страницей (frame/link.js), sound — frame/sound.js,
      * getEpisode() — { current } по разметке плеера, takePendingSeek() — место после смены плеера (или null), audioSkip — пропуск по звуку
      */
-    function start({ player, isKodik, link, sound, getEpisode, takePendingSeek, audioSkip, jumping = () => false }) {
+    function start({ player, isKodik, link, sound, getEpisode, takePendingSeek, audioSkip, jumping = () => false, finished = () => {} }) {
         const tracked = new WeakSet();
         const audioBound = new WeakSet();
 
@@ -30,8 +30,13 @@
             const v = resumeVideo;
             resumeVideo = null;
             const time = Number(e.data.time);
-            if (!v || e.data.moment || !(time > 0)) return;
+            const over = e.data.finished === true;
+            if (!v || e.data.moment || !(over || time > 0)) return;
             const seek = () => {
+                if (over) {
+                    if (!jumping() && v.currentTime <= RESUME_MAX_START_SEC) finished();
+                    return;
+                }
                 if (!jumping() && v.currentTime <= RESUME_MAX_START_SEC && time < v.duration) v.currentTime = time;
             };
             // Kodik запускает серию сам, когда у видео появляются первые данные. Перемотка до них оставляла видео

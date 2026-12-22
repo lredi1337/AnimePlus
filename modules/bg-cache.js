@@ -151,7 +151,7 @@ async function findJutsuDirectUrl(queryTitle, origTitle, targetYear, kind) {
         const searchJutsu = async (searchQuery) => {
             if (!searchQuery || !searchQuery.trim()) return null;
             const resp = await fetch(`https://jut-su.net/?do=search&subaction=search&story=${encodeURIComponent(searchQuery.trim())}`);
-            if (!resp.ok) return null;
+            if (!resp.ok) throw new Error(`jutsu ${resp.status}`);
             const cards = parseJutsuSearchCards(await resp.text());
             if (cards.length === 0) return null;
 
@@ -176,7 +176,8 @@ async function findJutsuDirectUrl(queryTitle, origTitle, targetYear, kind) {
         return null;
     } catch (err) {
         console.error("Error in findJutsuDirectUrl:", err);
-        return null;
+        // Сайт не ответил: это не «тайтла нет», и такой результат нельзя запоминать
+        throw err;
     }
 }
 
@@ -218,7 +219,7 @@ async function findAnimeGoDirectUrl(queryTitle, origTitle, targetYear, extraTitl
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36'
                 }
             });
-            if (!resp.ok) return null;
+            if (!resp.ok) throw new Error(`animego ${resp.status}`);
             // Поиск всегда что-то возвращает: на английский запрос выдача часто состоит из посторонних тайтлов
             const [card] = globalThis.AgTitleMatch.findSameTitle(parseAnimeGoSearchCards(await resp.text()), { titles, year: targetYear });
             return card ? 'https://animego.me' + card.href : null;
@@ -237,6 +238,7 @@ async function findAnimeGoDirectUrl(queryTitle, origTitle, targetYear, extraTitl
         return null;
     } catch (err) {
         console.error("Error in findAnimeGoDirectUrl:", err);
-        return null;
+        // Сайт не ответил: это не «тайтла нет», и такой результат нельзя запоминать
+        throw err;
     }
 }

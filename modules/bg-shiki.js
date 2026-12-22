@@ -1205,13 +1205,14 @@ async function saveSharedProgress({ id, items }) {
         const ts = Number(item && item.ts);
         if (!SHARED_EPISODE.test(episode) || !(position >= 0) || !Number.isFinite(position)) return null;
         // Часы вкладки не должны уводить запись в будущее: иначе её не перекроет ни один сайт
-        return { episode, position: Math.round(position), ts: ts > 0 && ts <= now ? ts : now };
+        const duration = Math.round(Number(item.duration));
+        return { episode, position: Math.round(position), ...(duration > 0 ? { duration } : {}), ts: ts > 0 && ts <= now ? ts : now };
     }).filter(Boolean);
     if (!animeId || clean.length === 0) return { success: false };
     await updateStorageObject(SHARED_PROGRESS_KEY, (all) => {
         for (const item of clean) {
             const key = `${animeId}#${item.episode}`;
-            if (!all[key] || all[key].ts <= item.ts) all[key] = { position: item.position, ts: item.ts };
+            if (!all[key] || all[key].ts <= item.ts) all[key] = { position: item.position, ...(item.duration ? { duration: item.duration } : {}), ts: item.ts };
         }
     }, { maxEntries: SHARED_PROGRESS_MAX });
     return { success: true };

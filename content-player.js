@@ -18,6 +18,11 @@
     // Кадр должен встроить сайт из списка: иначе оболочка не запускается (modules/player/frame/link.js)
     const link = globalThis.AgFrameLink.connect();
     if (!link) return;
+    // Сайт выключен в окне расширения: плеер на нём остаётся родным
+    if (link.parentSite && !globalThis.AgSites.isEnabled(settings, link.parentSite.id)) {
+        globalThis.AgPlayerBoot?.release();
+        return;
+    }
     const { toTop, isParentSiteOrigin } = link;
 
     toTop({ type: 'AG_GET_DATA', frame: link.frameId });
@@ -217,6 +222,8 @@
         },
         volUp: (v) => setVolumeBy(v, VOLUME_KEY_STEP),
         volDown: (v) => setVolumeBy(v, -VOLUME_KEY_STEP),
+        // Только со страницы сайта: в самом кадре пробел обрабатывает оболочка
+        pause: (v) => { if (v.paused) v.play().catch(() => {}); else v.pause(); },
         speedUp: (v) => setSpeed(v, nextSpeed(v.playbackRate, 1)),
         speedDown: (v) => setSpeed(v, nextSpeed(v.playbackRate, -1))
     };
@@ -665,6 +672,8 @@
     globalThis.AgFrameProgress.start({
         player, isKodik, link, sound, audioSkip,
         jumping,
+        // Серию досмотрели в прошлый раз: Kodik открывает её же, а зритель ждёт следующую
+        finished: () => { if (isKodik && !takeover.pending()) episodes.request('next', 'resume'); },
         getEpisode: () => getLocalEpisodeData(),
         takePendingSeek: () => {
             const seek = pendingSeek;
@@ -703,6 +712,26 @@
     const CLIP_VOICE_MS = 6000;
     const CLIP_CALM_MS = 2400;
     const CLIP_LISTS_MS = 10000;
+    // Отрезок видео может начинаться без опорного кадра: плеер выбрасывает его начало и ждёт на пустом месте вечно.
+    // Если начать раньше, отрезки загружаются подряд и дыры нет: дожидаемся загрузки и возвращаемся точно на момент
+    const CLIP_HOLE_MS = 700;
+    const CLIP_HOLE_SEC = 15;
+    const CLIP_BACK_SEC = 5;
+    const CLIP_BACK_TRIES = 7;
+    const CLIP_FILL_MS = 10000;
+    const loadedTo = (v) => {
+        for (let i = 0; i < v.buffered.length; i++) {
+            if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) > v.currentTime) return v.buffered.end(i);
+        }
+        return 0;
+    };
+    const loadedAfter = (v, time) => {
+        for (let i = 0; i < v.buffered.length; i++) {
+            const from = v.buffered.start(i);
+            if (from > time && from - time < CLIP_HOLE_SEC) return from;
+        }
+        return null;
+    };
     // The site retries while the visible frame loads. Never rewind a completed jump.
     window.addEventListener('message', e => {
         const m = e.data;
@@ -764,10 +793,32 @@
             if (v.paused) start();
             return;
         }
-        if (v.seeking || m.time > v.duration + 0.25) return;
-        const target = Math.min(m.time, v.duration - 0.1);
+        if (m.time > v.duration + 0.25) return;
+        if (v.seeking) {
+            const next = v === state.video && Date.now() - state.soughtAt > CLIP_HOLE_MS ? loadedAfter(v, v.currentTime) : null;
+            if (next === null) return;
+            state.back = (state.back || 0) + 1;
+            // Ни одно место раньше не подошло: идём туда, где картинка уже есть
+            state.settled = state.back > CLIP_BACK_TRIES;
+            state.time = state.settled ? next + 0.1 : Math.max(0, m.time - CLIP_BACK_SEC * state.back);
+            state.landedAt = 0;
+        } else if (state.time !== undefined && !state.settled && v.readyState >= 2) {
+            state.landedAt = state.landedAt || Date.now();
+            if (loadedTo(v) > m.time + 1) {
+                state.time = undefined;
+                state.settled = true;
+            } else if (Date.now() - state.landedAt < CLIP_FILL_MS) {
+                if (v.paused) v.play().catch(() => {});
+                return;
+            } else {
+                state.time = v.currentTime;
+                state.settled = true;
+            }
+        }
+        const target = Math.min(state.time ?? m.time, v.duration - 0.1);
         if (v !== state.video || Math.abs(v.currentTime - target) > 1.5) {
             state.video = v;
+            state.soughtAt = Date.now();
             pendingSeek = null;
             v.currentTime = target;
             return;
@@ -912,8 +963,9 @@
                 mark: globalThis.AgGuide.mark,
                 fox: globalThis.AgGuideFox.svg,
                 tipsSeen: async () => (await globalThis.AgGuide.read()).tipsDone,
-                tipsDone: () => globalThis.AgGuide.patch({ tipsDone: true, switchTipDone: true }).catch(() => {}),
+                tipsDone: () => globalThis.AgGuide.patch({ tipsDone: true, switchTipDone: true, clipTipDone: true }).catch(() => {}),
                 switchTipSeen: async () => (await globalThis.AgGuide.read()).switchTipDone,
+                clipTipSeen: async () => (await globalThis.AgGuide.read()).clipTipDone,
                 demo: globalThis.AgGuide.switchDemo
             } : null,
             stalled: time => toTop({ type:'AG_STALL', episode:getLocalEpisodeData()?.current, time }),

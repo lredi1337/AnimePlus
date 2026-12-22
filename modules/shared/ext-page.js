@@ -67,11 +67,12 @@
     const tellDock = (message) => root.parent.postMessage({ source: MESSAGE_SOURCE, ...message }, parentOrigin);
 
     /**
-     * Адрес тайтла на сайте или null. item: { id, titles, year }.
+     * Адрес тайтла на сайте или null. Сайт не ответил — ошибка: это не «тайтла нет». item: { id, titles, year }.
      * AnimeGO: тайтла нет в каталоге — страница из данных Shikimori (modules/animego/ag-synthetic.js)
      */
     async function findOnSite(site, origin, item) {
         const here = await root.agSendMessage({ action: 'resolve_site_url', siteId: site.id, titles: item.titles, year: item.year, shikimoriId: item.id });
+        if (here && here.failed) throw new Error('site unreachable');
         let found = null;
         try { found = here && here.url ? sameSiteUrl(new URL(here.url, origin).href, site) : null; } catch (e) { /* адрес не разобрать: тайтла на сайте нет */ }
         // Сайт с зеркалами: открываем на том адресе, где зритель сейчас

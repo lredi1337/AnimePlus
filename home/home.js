@@ -220,7 +220,7 @@
         const label = document.createElement('b');
         label.textContent = title(item);
         const meta = document.createElement('small');
-        meta.textContent = detail || [item.year, item.score && '★ ' + item.score].filter(Boolean).join('  ·  ');
+        meta.textContent = detail || [item.year, Number(item.score) > 0 && '★ ' + Number(item.score).toFixed(2)].filter(Boolean).join('  ·  ');
         node.append(cover, label, meta);
         return node;
     }
@@ -400,6 +400,14 @@
         request++;
         if (viewer.isOpen()) viewer.node.querySelector('.home__viewer-close').click();
     });
+    // Сайты не ответили: это не «тайтла нет»
+    function sitesFailed(box,item) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = 'Повторить';
+        retry.onclick = () => choose(item,true);
+        box.replaceChildren('Сайты не ответили. Проверьте интернет. ',retry);
+    }
     async function choose(item,keepParts = false) {
         const token = ++request;
         if (!keepParts) {
@@ -450,9 +458,11 @@
                 link.textContent = site.name + ' ↗';
                 box.append(link);
             }
-            if (!box.childElementCount) box.textContent = 'На включённых сайтах тайтл не найден.';
+            if (box.childElementCount) return;
+            if (!response?.results?.length || response.results.some(r => r.timedOut)) sitesFailed(box,item);
+            else box.textContent = 'На включённых сайтах тайтл не найден.';
         } catch {
-            if (token === request) box.textContent = 'Не удалось проверить сайты. Откройте Home через расширение и попробуйте ещё раз.';
+            if (token === request) sitesFailed(box,item);
         }
     }
 
@@ -560,7 +570,7 @@
         const length = heading.textContent.length;
         heading.dataset.length = length > 70 ? 'extended' : length > 32 ? 'long' : 'short';
         $('#meta').textContent = last ? [site?.name, progress(last, positions)].filter(Boolean).join('  ·  ') :
-            'Ответьте на несколько вопросов, и Кицу подберёт аниме.';
+            'Ответьте на несколько вопросов, и лиса подберёт аниме.';
         $('#art').innerHTML = fox;
         if (last) poster($('#art'), last);
         tint($('.hero'), last);

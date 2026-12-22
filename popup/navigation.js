@@ -20,6 +20,7 @@
     const FULL_HEIGHT = 576, MIN_HEIGHT = 300;
     window.agFitPopup = () => {
         const low = window.innerHeight >= MIN_HEIGHT && window.innerHeight < FULL_HEIGHT;
+        document.documentElement.classList.toggle('low-popup',low);
         $('popupApp').style.height = low ? window.innerHeight + 'px' : '';
     };
     if (window.parent === window) setTimeout(window.agFitPopup,400);
@@ -168,7 +169,7 @@
         for (const item of [...items].sort((a,b) => Number(!!b.url)-Number(!!a.url))) {
             const wrap = document.createElement('div');
             wrap.className = 'moment-row';
-            const status = item.url ? 'Вышла' : item.state === 'disabled' ? 'Сайт отключён' : 'Ждём';
+            const status = item.url ? 'Вышла' : item.state === 'disabled' ? 'Сайт отключён' : item.state === 'expired' ? 'Не вышла за 14 дней' : item.state === 'missing' ? 'Нет на YummyAnime' : 'Ждём';
             const link = row(item.russian || item.name,status+' · серия '+item.ep+' · '+item.voice,item.url);
             const remove = document.createElement('button');
             remove.textContent = '×';

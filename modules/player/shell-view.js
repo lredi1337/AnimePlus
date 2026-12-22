@@ -396,7 +396,9 @@
         .spinner { display: none; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: var(--spin); animation: ag-spin .8s linear infinite; }
         @keyframes ag-spin { to { transform: rotate(360deg); } }
         .loading { background: #000; }
-        .loading .spinner { display: block; }
+        .loading .spinner, .buffering .spinner { display: block; }
+        .spinner { pointer-events: none; }
+        .buffering .center { visibility: hidden; }
         .loading .center, .loading .bottom, .loading .pip { display: none; }
         .start .jump, .start .chrome .center button:not(.big), .start .bottom .track, .start .vol, .start .clock, .start .pip, .start [data-act="settings"], .start [data-act="full"] { display: none; }
         /* С открытой панелью управлению остаётся около 60% ширины: подписи кнопок не помещаются раньше */

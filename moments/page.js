@@ -76,7 +76,7 @@
             if (blob.size!==m.bytes) throw new Error();
             fileUrl = URL.createObjectURL(blob);
             $('download').href = video.src = fileUrl;
-            $('download').download = m.title+' - '+m.episode+' - '+time(m.start).replace(':','-')+'.mp4';
+            $('download').download = (typeof m.caption==='string' && m.caption.trim() || m.title+' - '+m.episode+' - '+time(m.start)).replace(/[\\/:*?"<>|]/g,'-')+'.mp4';
             $('name').textContent = caption(m);
             $('sub').textContent = [label(m),m.season,m.voice,time(m.start)+' – '+time(m.end)].filter(Boolean).join('　·　');
             current=m;
@@ -280,7 +280,8 @@
         if (!list.length) grid.append(el('p','empty',!rows.length?'Выберите «Создать клип» в плеере, чтобы сохранить первую сцену.':filter==='fav'?'Нажмите на сердечко на карточке клипа.':'Попробуйте другой запрос или фильтр.'));
     }
 
-    async function refresh() {
+    // quiet — без сообщения другим вкладкам: иначе две открытые коллекции обновляли бы друг друга без конца
+    async function refresh({quiet = false} = {}) {
         const seq = ++generation;
         const list = (await store.localList()).map(m=>({m}));
         let message = '';
@@ -291,7 +292,7 @@
                     needsAccess = true;
                     message = 'Для изменения клипов верните доступ к папке.';
                 }
-                const {rows:found,skipped} = await (store.refreshFolder||store.scan)(config.dir);
+                const {rows:found,skipped} = await (!quiet && store.refreshFolder || store.scan)(config.dir);
                 list.push(...found);
                 if (skipped) message += ' Пропущено неполных или повторяющихся записей — '+skipped;
             } catch (err) {
@@ -382,7 +383,22 @@
         await choose({...config,mode:'local'});
     });
     $('commit').onclick = guard(commit);
-    $('refresh').onclick = guard(refresh);
+    $('refresh').onclick = guard(()=>refresh());
+    // Клип сохранили в другой вкладке: он появляется сам
+    let stale;
+    const catchUp = ()=>{
+        clearTimeout(stale);
+        stale = setTimeout(()=>{
+            if (editing || saving || pending || receiving) return catchUp();
+            store.get('config','storage').then(saved=>{
+                if (saved) config = saved;
+                return refresh({quiet:true});
+            }).catch(()=>{});
+        },400);
+    };
+    globalThis.chrome?.storage?.onChanged?.addListener((changes,area)=>{
+        if (area==='local' && changes.ag_clips_revision) catchUp();
+    });
     $('search').oninput = $('sort').onchange = render;
     let receiving = false;
     window.addEventListener('beforeunload',e=>{

@@ -237,14 +237,15 @@
             const { item } = entry;
             const target = site;
             say(`Ищем на ${target.name}…`);
-            const url = await findOnSite(target, origin, { id: item.id, titles: [item.name, item.russian].filter(Boolean), year: item.aired_on ? String(item.aired_on).slice(0, 4) : '' });
+            let failed = false;
+            const url = await findOnSite(target, origin, { id: item.id, titles: [item.name, item.russian].filter(Boolean), year: item.aired_on ? String(item.aired_on).slice(0, 4) : '' }).catch(() => { failed = true; return null; });
             if (target !== site) return;
             if (url) {
                 toast.hidden = true;
                 window.AgTopPage.navigate(url);
                 return;
             }
-            say(`Нет на ${target.name}`, h('a', { href: `https://shikimori.io/animes/${item.id}`, target: '_blank', rel: 'noopener' }, 'Открыть на Shikimori ↗'));
+            say(failed ? `${target.name} не отвечает. Попробуйте ещё раз` : `Нет на ${target.name}`, h('a', { href: `https://shikimori.io/animes/${item.id}`, target: '_blank', rel: 'noopener' }, 'Открыть на Shikimori ↗'));
         };
         look.box.addEventListener('click', (e) => {
             const el = e.target.closest('[data-act]');
@@ -288,14 +289,18 @@
             const titles = [item.name, item.russian].filter(Boolean);
             const year = item.aired_on ? String(item.aired_on).slice(0, 4) : '';
             const target = site;
-            const url = await findOnSite(target, origin, { id: item.id, titles, year });
+            let failed = false;
+            const url = await findOnSite(target, origin, { id: item.id, titles, year }).catch(() => { failed = true; return null; });
             if (target !== site) { busy.remove(); return; } // пока искали, зритель выбрал другой сайт
             if (url) { window.AgTopPage.navigate(url); return; }
 
             busy.remove();
-            poster.append(h('div', { class: 'top__choices' },
-                h('span', {}, `Нет на ${site.name}`),
-                h('a', { href: `https://shikimori.io/animes/${item.id}`, target: '_blank', rel: 'noopener' }, 'Shikimori ↗')));
+            const choices = h('div', { class: 'top__choices' },
+                h('span', {}, failed ? `${site.name} не отвечает` : `Нет на ${site.name}`),
+                h('a', { href: `https://shikimori.io/animes/${item.id}`, target: '_blank', rel: 'noopener' }, 'Shikimori ↗'));
+            poster.append(choices);
+            // После сбоя карточку можно нажать ещё раз
+            if (failed) setTimeout(() => choices.remove(), 4000);
         };
 
         const makeCard = (item, rank) => {
@@ -313,7 +318,7 @@
             const card = h('div', { class: 'top__card', role: 'button', tabindex: '0', title: item.russian || item.name },
                 h('div', { class: 'top__poster' }, img,
                     rank <= NUMBERED_RANKS ? h('span', { class: 'top__rank' }, `#${rank}`) : '',
-                    h('span', { class: 'top__score' }, `★ ${item.score || '?'}`)),
+                    h('span', { class: 'top__score' }, `★ ${Number(item.score) > 0 ? Number(item.score).toFixed(2) : '?'}`)),
                 h('div', { class: 'top__title' }, item.russian || item.name || ''),
                 h('div', { class: 'top__meta' }, [String(item.kind || '').toUpperCase(), year, item.episodes ? `${item.episodes} эп.` : ''].filter(Boolean).join(' · '))
             );

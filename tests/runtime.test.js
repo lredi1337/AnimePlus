@@ -69,7 +69,7 @@ async function startRuntime({ url, html, settings = {} }) {
                     storageListeners.forEach(fn => fn(changes, 'local'));
                 }
             },
-            onChanged: { addListener: (fn) => storageListeners.push(fn) }
+            onChanged: { addListener: (fn) => storageListeners.push(fn), removeListener: (fn) => { const i = storageListeners.indexOf(fn); if (i >= 0) storageListeners.splice(i, 1); } }
         }
     };
     w.fetch = async () => ({ ok: false, json: async () => ({}) });
@@ -562,7 +562,7 @@ test('runtime: лиса один раз рассказывает о значке
     assert.equal(tip().hidden, true, 'не сразу');
     await tick(1500);
     assert.equal(tip().hidden, false, 'подсказка показана');
-    assert.match(tip().textContent, /Топ Shikimori/);
+    assert.match(tip().textContent, /расписание, топ/);
     [...tip().querySelectorAll('button')].find(b => /Понятно/.test(b.textContent)).click();
     await tick(50);
     assert.equal(tip().hidden, true);
@@ -612,5 +612,16 @@ test('мост плеера: рекламный кадр с чужого адр�
     assert.equal(replies.length, 0, 'чужому кадру страница не отвечает');
     assert.equal(doc.querySelector('.ag-pfs-active'), null, 'чужой кадр не включил полный экран');
 
+    w.close();
+});
+
+test('runtime: на странице тайтла лиса сначала рассказывает о плеере, а о значке — после', async () => {
+    const { w } = await startRuntime({ url: 'https://animego.online/6003-monolog-farmacevta-3-sezon-o1.html', html: read('tests/fixtures/animego_online-title.html') });
+    const tip = () => shadowOf(w.document).querySelector('.tip');
+    await tick(2400);
+    assert.equal(tip().hidden, true, 'две подсказки сразу не показываются');
+    await w.AgGuide.patch({ tipsDone: true });
+    await tick(1900);
+    assert.equal(tip().hidden, false);
     w.close();
 });

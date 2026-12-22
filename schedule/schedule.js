@@ -265,13 +265,17 @@
             const busy = h('div', { class: 'sch__busy' }, `Ищем на ${site.name}…`);
             poster.append(busy);
             const target = site;
-            const url = await X.findOnSite(target, origin, { id: entry.id, titles: [entry.name, entry.russian].filter(Boolean), year: String(entry.airedOn || '').slice(0, 4) });
+            let failed = false;
+            const url = await X.findOnSite(target, origin, { id: entry.id, titles: [entry.name, entry.russian].filter(Boolean), year: String(entry.airedOn || '').slice(0, 4) }).catch(() => { failed = true; return null; });
             if (target !== site) { busy.remove(); return; } // пока искали, зритель выбрал другой сайт
             if (url) { window.AgSchedulePage.navigate(url); return; }
             busy.remove();
-            poster.append(h('div', { class: 'sch__choices' },
-                h('span', {}, `Нет на ${site.name}`),
-                h('a', { href: `https://shikimori.io/animes/${entry.id}`, target: '_blank', rel: 'noopener' }, 'Shikimori ↗')));
+            const choices = h('div', { class: 'sch__choices' },
+                h('span', {}, failed ? `${site.name} не отвечает` : `Нет на ${site.name}`),
+                h('a', { href: `https://shikimori.io/animes/${entry.id}`, target: '_blank', rel: 'noopener' }, 'Shikimori ↗'));
+            poster.append(choices);
+            // После сбоя карточку можно нажать ещё раз
+            if (failed) setTimeout(() => choices.remove(), 4000);
         };
 
         function voiceButton(entry) {
@@ -467,13 +471,13 @@
         };
         (scrollBox || window).addEventListener('scroll', spy, { passive: true });
 
+        // Пустой поиск сбрасывает только поиск. Скрытые тайтлы и озвучка — выбор зрителя, а не фильтр этой минуты
         const reset = () => {
+            const searched = !!query;
             query = '';
             search.value = '';
-            voice.value = '';
-            tracking.checked = false;
-            follow.hidden = true;
-            change({ ...S.DEFAULT_FILTERS, voice:'', trackVoice:false, hiddenNames: {} });
+            if (searched) return paint();
+            change({ ...S.DEFAULT_FILTERS, hidden: f.hidden });
         };
         const resetLink = (text) => {
             const b = h('button', { class: 'sch__link', type: 'button' }, text);
@@ -515,7 +519,7 @@
                 return b;
             }));
 
-            hiddenNote.textContent = f.hidden.length ? 'Нажмите на тайтл, чтобы вернуть его.' : 'Пока ничего. Крестик на постере убирает тайтл из расписания.';
+            hiddenNote.textContent = f.hidden.length ? 'Нажмите на тайтл, чтобы вернуть его.' : 'Пока ничего. Скрыть тайтл можно в меню «⋯» на его карточке.';
             hiddenList.replaceChildren(...f.hidden.map((id) => {
                 const known = titles.find(e => e.id === id);
                 const name = (f.hiddenNames && f.hiddenNames[id]) || (known && (known.russian || known.name)) || `Тайтл ${id}`;
@@ -532,8 +536,8 @@
             filtersBtn.replaceChildren(window.AgUI.iconEl('sliders', 14), active ? `Фильтры · ${active}` : 'Фильтры');
             count.replaceChildren(`Тайтлов: ${shownTitles} из ${titles.length}`);
             const base = S.DEFAULT_FILTERS;
-            const changed = query || Object.keys(base).some(key => JSON.stringify(f[key]) !== JSON.stringify(base[key]));
-            if (changed) count.append(' · ', resetLink('Сбросить'));
+            const changed = query || Object.keys(base).some(key => key !== 'hidden' && JSON.stringify(f[key]) !== JSON.stringify(base[key]));
+            if (changed) count.append(' · ', resetLink(query ? 'Очистить поиск' : 'Сбросить'));
         }
 
         function paint() {
@@ -580,7 +584,8 @@
             if (!data.entries.length) {
                 note.replaceChildren(h('b', {}, 'На этой неделе серий нет'), 'Shikimori не отдал ни одного онгоинга.');
             } else if (!shown.length) {
-                note.replaceChildren(h('b', {}, 'Под эти фильтры ничего не подошло'), 'Ослабьте фильтры или ', resetLink('сбросьте их'));
+                note.replaceChildren(...(query ? [h('b', {}, 'По этому запросу ничего не нашлось'), 'Проверьте название или ', resetLink('очистите поиск')]
+                    : [h('b', {}, 'Под эти фильтры ничего не подошло'), 'Ослабьте фильтры или ', resetLink('сбросьте их')]));
             } else {
                 note.replaceChildren();
             }

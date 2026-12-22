@@ -83,6 +83,7 @@
         // Commit marker last. Incomplete folders are ignored on reconnect.
         await ensureFile(dir,'moment.json',new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));
         unfinished.delete(blob);
+        return dir;
     }
     async function scan(root) {
         const rows = [], ids = new Set();
@@ -158,7 +159,7 @@
         return result;
     }
     async function save(target,m,blob){
-        await writeClip(target,m,blob);
+        const dir=await writeClip(target,m,blob);
         if(target.mode==='folder' && globalThis.indexedDB){
             try {
                 await lock(async()=>{
@@ -171,6 +172,8 @@
             } catch { /* a later collection refresh can rebuild the index */ }
         }
         await notify();
+        // Папка клипа нужна, чтобы потом сменить его название
+        return target.mode==='folder'?dir:undefined;
     }
     function matching(items,identity){
         const norm=x=>String(x||'').trim().replace(/\s+/g,' ').toLowerCase();
@@ -249,5 +252,5 @@
         await notify();
         return warning;
     }
-    globalThis.MomentStore = {remove,matching,ranges,refreshFolder,update,get,config,localList,save,scan,validate};
+    globalThis.MomentStore = {remove,matching,ranges,refreshFolder,update,get,config,localList,save,scan,validate,notify};
 })();

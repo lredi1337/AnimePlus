@@ -29,7 +29,7 @@
         btn.append(window.AgUI.iconEl(icon, 18), label);
         return btn;
     };
-    const withTimeout = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(null), ms))]);
+    const withTimeout = (promise, ms) => Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
     const posterSrc = (url) => (url && window.agNormalizePosterUrl ? window.agNormalizePosterUrl(url) : url) || PLACEHOLDER;
 
     async function readSettings() {
@@ -211,6 +211,7 @@
             const query = { id: anime.id, titles: [anime.name, anime.russian].filter(Boolean), year: anime.year };
             let done = 0;
             let found = 0;
+            let failed = 0;
             // В раскладке стиля место под каждый сайт отведено с первой отрисовки (show): ход поиска видно по заготовкам,
             // строки «Ищем на сайтах» там нет, чтобы раскладка не меняла высоту. Список сайтов мог измениться — сверяем
             if (look.slots.map(s => s.id).join() !== list.map(s => s.id).join()) look.slots = list.map(s => ({ id: s.id, state: 'pending', url: null }));
@@ -225,7 +226,7 @@
                 let url = null;
                 try {
                     url = await withTimeout(workingOrigin(site).then(origin => findOnSite(site, origin, query)), SITE_TIMEOUT_MS);
-                } catch (e) { /* сайт недоступен: просто без кнопки */ }
+                } catch (e) { failed++; /* сайт недоступен: просто без кнопки */ }
                 if (myToken !== token) return;
                 done++;
                 const slot = look.slots.find(s => s.id === site.id);
@@ -242,7 +243,7 @@
                 progress();
             }));
             if (myToken !== token) return;
-            note.textContent = found ? '' : 'На включённых сайтах этого тайтла не нашлось. Откройте его на Shikimori или выберите другое.';
+            note.textContent = found ? '' : failed ? 'Не все сайты ответили. Проверьте интернет и попробуйте ещё раз.' : 'На включённых сайтах этого тайтла не нашлось. Откройте его на Shikimori или выберите другое.';
             note.hidden = !!found;
             // В раскладке ненайденные уже видны приглушёнными плашками: отдельная строка не нужна
             repaintLook();

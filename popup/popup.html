@@ -251,13 +251,15 @@
     <div class="tour" id="tour" hidden>
         <div class="tour-hole" id="tourHole" hidden></div>
         <div class="tour-bubble" id="tourBubble" role="dialog" aria-label="Экскурсия по Anime+">
+            <span class="tour-progress" aria-hidden="true"><i id="tourBar"></i></span>
             <div class="tour-fox" id="tourFox"></div>
             <div class="tour-main">
+                <b class="tour-title" id="tourTitle"></b>
                 <p class="tour-text" id="tourText" aria-live="polite"></p>
                 <div class="tour-actions">
                     <span class="tour-count" id="tourCount"></span>
                     <button type="button" class="tour-link" id="tourSkip">Пропустить</button>
-                    <button type="button" class="tour-link" id="tourBack">Назад</button>
+                    <button type="button" class="tour-link" id="tourBack" title="Назад" aria-label="Назад">←</button>
                     <button type="button" class="tour-next" id="tourNext">Дальше</button>
                 </div>
             </div>

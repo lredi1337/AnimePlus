@@ -157,6 +157,8 @@ test('длинные сериалы, жанры и поиск', async () => {
     search.dispatchEvent(new w.Event('input'));
     assert.deepStrictEqual(titles(doc), ['Скоро']);
     doc.querySelector('.sch__count .sch__link').click();
+    assert.strictEqual(search.value, '', 'сначала очищается поиск');
+    doc.querySelector('.sch__count .sch__link').click();
     assert.strictEqual(titles(doc).length, 4, 'сброс возвращает фильтры по умолчанию');
 });
 
@@ -343,4 +345,24 @@ test('Расписание: личный приоритет AniLiberty не со
     assert.equal(button.textContent,'Есть · aniliberty');
     assert.ok(card.classList.contains('has-dub'));
     assert.ok(card.querySelector('.sch__available').hidden);
+});
+
+test('очистка пустого поиска и сброс фильтров не трогают скрытые тайтлы', async () => {
+    const { entries } = week();
+    const { w, doc, store } = openSchedule({ pick: '1', site: 'jutsu' }, { entries });
+    await tick();
+    cardOf(doc, 2).querySelector('.sch__hide').click();
+    doc.querySelector('.sch__seg button[data-value="100"]').click();
+    await tick();
+    const search = doc.querySelector('.sch__search');
+    search.value = 'щщщ';
+    search.dispatchEvent(new w.Event('input'));
+    doc.querySelector('.sch__count .sch__link').click();
+    await tick();
+    assert.strictEqual(search.value, '');
+    assert.strictEqual(store.ag_settings.schedule.long, 100, 'очищен только поиск');
+    doc.querySelector('.sch__count .sch__link').click();
+    await tick();
+    assert.strictEqual(store.ag_settings.schedule.long, 0);
+    assert.deepStrictEqual([...store.ag_settings.schedule.hidden], [2]);
 });

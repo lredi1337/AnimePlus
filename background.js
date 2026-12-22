@@ -47,8 +47,8 @@ async function findKodikMarks(message) {
 
 async function resolveDirectJutsuUrl({ russian, name, year, kind, fallbackUrl }) {
     const parsedYear = year ? parseInt(year) : null;
-    let directUrl = await findJutsuDirectUrl(russian, name, parsedYear, kind);
-    if (!directUrl && name) directUrl = await findJutsuDirectUrl(name, russian, parsedYear, kind);
+    let directUrl = await findJutsuDirectUrl(russian, name, parsedYear, kind).catch(() => null);
+    if (!directUrl && name) directUrl = await findJutsuDirectUrl(name, russian, parsedYear, kind).catch(() => null);
     return { url: directUrl || fallbackUrl || `https://jut-su.net/?do=search&subaction=search&story=${encodeURIComponent(name || russian)}&ag_from=animeplus` };
 }
 
@@ -136,7 +136,7 @@ const MESSAGE_HANDLERS = {
     diag_summary: [async () => ({ text: await diagSummary() }), () => ({ text: '' })],
 
     // Сайты из реестра (modules/bg-sites.js)
-    resolve_site_url: [async (m) => ({ url: await resolveSiteUrl(m.siteId, m) }), () => ({ url: null })],
+    resolve_site_url: [async (m) => ({ url: await resolveSiteUrl(m.siteId, m) }), () => ({ url: null, failed: true })],
     resolve_all_sites: [async (m) => ({ results: await resolveAllSites(m, { siteIds: m.siteIds }) }), () => ({ results: [] })],
     resolve_shiki_id_redirect: [async (m) => ({ id: await resolveShikiIdFromRedirect(m.url) }), () => ({ id: null })],
     get_native_page_template: [async (m) => ({ html: await getNativePageTemplate(m.origin) }), (err) => {

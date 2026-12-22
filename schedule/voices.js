@@ -80,7 +80,7 @@
     async function refresh(rows) {
         const count = rows.filter(r => r.url).length;
         await chrome.action?.setBadgeText({text:count ? String(count) : ''});
-        if (!rows.some(r => !r.url)) await chrome.alarms.clear(alarmName);
+        if (!rows.some(r => !r.url && r.state !== 'expired')) await chrome.alarms.clear(alarmName);
         else if (!await chrome.alarms.get(alarmName)) {
             await chrome.alarms.create(alarmName,{delayInMinutes:1,periodInMinutes:5});
         }
@@ -108,7 +108,10 @@
                 if (!Number.isSafeInteger(entry?.id) || entry.id <= 0 || !Number.isSafeInteger(entry.ep) || entry.ep <= 0 ||
                     !Number.isFinite(entry.at) || !normalize(voice) || !(entry.russian || entry.name)) return {success:false};
                 const id = watchId(entry,voice);
-                if (rows.some(r => r.key === id)) return {success:true};
+                // Подписка истекла: новая начинает отсчёт заново
+                const old = rows.findIndex(r => r.key === id);
+                if (old >= 0 && rows[old].state !== 'expired') return {success:true};
+                if (old >= 0) rows.splice(old,1);
                 if (rows.length >= 30) return {success:false,full:true};
                 const {ep,at,name,russian} = entry;
                 rows.push({key:id,id:entry.id,ep,at,name,russian,voice,created:Date.now(),checked:0});
@@ -119,7 +122,7 @@
     async function poll() {
         await globalThis.AgSites.ready;
         const now = Date.now();
-        const next = (await read()).filter(r => !r.url && r.at <= now && now-r.checked >= 15*60000)
+        const next = (await read()).filter(r => !r.url && r.state !== 'expired' && r.at <= now && now-r.checked >= 15*60000)
             .sort((a,b) => a.checked-b.checked)[0];
         if (!next) return;
         const expired = now - Math.max(next.at,next.created) >= 14*86400000;
@@ -127,7 +130,7 @@
         await change(rows => {
             const i = rows.findIndex(r => r.key === next.key && r.created === next.created);
             if (i < 0) return {success:false};
-            if (expired) rows.splice(i,1);
+            if (expired) rows[i].state = 'expired';
             else {
                 rows[i].checked = now;
                 rows[i].state = result.state;

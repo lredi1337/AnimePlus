@@ -444,20 +444,23 @@
             const query = { id: t.id, titles: [t.en, t.ru].filter(Boolean), year: t.year ? String(t.year) : '' };
             const slots = list.map(site => ({ site, state: 'pending', url: null }));
             draw(slots);
+            let failed = false;
             await Promise.all(slots.map(async (slot) => {
                 let url = null;
                 try {
                     url = await Promise.race([
                         workingOrigin(slot.site).then(origin => findOnSite(slot.site, origin, query)),
-                        new Promise(resolve => setTimeout(() => resolve(null), SITE_TIMEOUT_MS))
+                        new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), SITE_TIMEOUT_MS))
                     ]);
-                } catch (e) { /* сайт недоступен: плашка остаётся приглушённой */ }
+                } catch (e) { failed = true; /* сайт недоступен: плашка остаётся приглушённой */ }
                 Object.assign(slot, url ? { state: 'found', url } : { state: 'missing' });
                 // Меняется одна плашка, остальные на месте: размер списка тот же
                 const old = box.querySelector(`[data-site="${slot.site.id}"]`);
                 if (old) old.replaceWith(slotNode(slot));
             }));
-            sitesCache.set(t.id, slots);
+            // Сбой не запоминаем: в следующий раз сайт может ответить
+            if (!failed) sitesCache.set(t.id, slots);
+            else if (!slots.some(s => s.url)) note.textContent = 'Сайты не ответили. Проверьте интернет и откройте тайтл ещё раз.';
         }
 
         function planButton(t) {

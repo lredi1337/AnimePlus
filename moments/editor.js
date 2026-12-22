@@ -104,6 +104,20 @@
     document.addEventListener('visibilitychange',()=>{
         if(document.hidden){scrubPlaying=false;v.pause();}
     });
+    // Что уже сохранено или скачано: остальное потеряется вместе с вкладкой
+    let kept=null;
+    const work=()=>JSON.stringify([a,b,$('caption').value.trim()]);
+    const renamed=()=>!!cache?.saved && $('caption').value.trim()!==cache.caption;
+    function saveState(){
+        $('save').disabled=!!cache?.saved && !renamed();
+        $('save').textContent=renamed()?'Сохранить название':'Сохранить клип';
+    }
+    $('caption').addEventListener('input',saveState);
+    window.addEventListener('beforeunload',e=>{
+        if(disposed || !frames || kept===null || (!job && work()===kept))return;
+        e.preventDefault();
+        e.returnValue=true;
+    });
     function render(){
         $('selection').style.left=percent(a);
         $('selection').style.width=percent(b-a);
@@ -122,7 +136,7 @@
             cache=null;
             $('done').hidden=true;
         }
-        $('save').disabled=!!cache?.saved;
+        saveState();
         say(cache?.saved?'Сохранено в «Мои клипы».':'');
         seek(edge==='a'?a:before(b));
     }
@@ -277,7 +291,7 @@
         }
         const url=sourceUrl=URL.createObjectURL(blob);
         v.onerror=()=>failEditor('Браузер не смог воспроизвести видео.');
-        v.onloadedmetadata=()=>{$('studio').hidden=false;reset();thumbnails(url);};
+        v.onloadedmetadata=()=>{$('studio').hidden=false;reset();kept=work();thumbnails(url);};
         v.src=url;
     }
     function busy(on){
@@ -287,6 +301,18 @@
     async function output(save){
         if(job||disposed)return;
         v.pause();
+        if(save&&renamed()){
+            const caption=$('caption').value.trim();
+            try {
+                await store.update(cache.row,{caption});
+                if(disposed)return;
+                cache.caption=caption;
+                kept=work();
+                await store.notify?.();
+                say('Название сохранено.');
+            } catch {say('Не удалось сменить название. Проверьте доступ к папке.');}
+            return saveState();
+        }
         if(save&&!settings.mode)return $('storage').showModal();
         job=new AbortController();
         busy(true);
@@ -311,6 +337,7 @@
                 downloads.add(url);
                 link.click();
                 $('done').hidden=false;
+                kept=work();
                 setTimeout(()=>{if(downloads.delete(url))URL.revokeObjectURL(url);},60000);
                 return say('MP4 готов. Проверьте загрузки браузера.');
             }
@@ -320,11 +347,15 @@
                 caption:$('caption').value.trim(),start:base+a,end:base+b,requestedStart:base+a,requestedEnd:base+b,
                 duration:b-a,created:Date.now(),bytes:blob.size,width:v.videoWidth,height:v.videoHeight,
                 player:meta.player,voice:meta.voice,season:meta.season};
-            await store.save(settings,m,blob);
+            const dir=await store.save(settings,m,blob);
+            globalThis.AgGuide?.mark('clip');
             if(disposed)return;
             $('done').hidden=false;
             cache.saved=true;
-            $('save').disabled=true;
+            cache.caption=m.caption;
+            cache.row={m,dir};
+            kept=JSON.stringify([a,b,m.caption]);
+            saveState();
             say('Клип сохранён. Откройте «Мои клипы» для просмотра.');
         } catch(err){
             if(disposed)return;

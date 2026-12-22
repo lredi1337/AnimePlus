@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const { read } = require('./helpers');
 
-function mount({ start = 400, readyState = 4, adDuration = 75 } = {}) {
+function mount({ start = 400, readyState = 4, adDuration = 75, finished } = {}) {
     const dom = new JSDOM('<!doctype html><html><body><video id="main"></video><video id="ad"></video></body></html>', { url: 'https://kodikplayer.com/serial/1/a/720p', runScripts: 'outside-only' });
     const w = dom.window;
     w.eval(read('modules/player/frame/progress.js'));
@@ -25,7 +25,8 @@ function mount({ start = 400, readyState = 4, adDuration = 75 } = {}) {
         sound: { keepSound() {} },
         getEpisode: () => ({ current: '3' }),
         takePendingSeek: () => null,
-        audioSkip: null
+        audioSkip: null,
+        finished
     });
     const progress = () => sent.filter(m => m.type === 'AG_VIDEO_PROGRESS');
     return { w, main, ad, sent, progress };
@@ -86,5 +87,15 @@ test('Старые метки больше не перематывают уже 
         assert.equal(main.currentTime,expected);
         assert.equal(ad.currentTime,70);
         w.close();
+    }
+});
+
+test('досмотренная серия просит следующую и не трогает серию, которую уже смотрят', async () => {
+    for (const [start, expected] of [[1, 1], [40, 0]]) {
+        let next = 0;
+        const { w } = mount({ start, adDuration: 20, finished: () => { next++; } });
+        w.dispatchEvent(new w.MessageEvent('message', { data: { type: 'AG_RESUME', time: 0, finished: true }, origin: 'https://animego.online' }));
+        await tick(w);
+        assert.equal(next, expected);
     }
 });

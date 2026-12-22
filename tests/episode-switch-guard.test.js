@@ -58,10 +58,10 @@ test('обхода замка нет: ни force, ни старого switchEpis
         assert.ok(!/switchEpisode|switchKodikEpisode|markSwitched/.test(code), file);
     }
     assert.ok(!/\bforce\b/.test(sources.get('modules/player/frame/episodes.js')));
-    // Все пути кадра идут в episodes.request(): кнопка оболочки, клавиши, медиаклавиши, конец серии
+    // Все пути кадра идут в episodes.request(): кнопка оболочки, клавиши, медиаклавиши, конец серии, досмотренная в прошлый раз серия
     const player = sources.get('content-player.js');
-    for (const source of ['button', 'media', 'end', 'page-key']) assert.match(player, new RegExp(`'${source}'`), source);
-    assert.equal((player.match(/episodes\.request\(/g) || []).length, 5);
+    for (const source of ['button', 'media', 'end', 'page-key', 'resume']) assert.match(player, new RegExp(`'${source}'`), source);
+    assert.equal((player.match(/episodes\.request\(/g) || []).length, 6);
 });
 
 test('замок подключён раньше тех, кто им пользуется', () => {

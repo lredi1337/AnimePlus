@@ -44,7 +44,7 @@ html, body {
 #watchRows .row:has(input:checked) { background:var(--ap-accent-soft); border-color:var(--ap-accent-line) }
 #watchRows .row small { line-height:1.5; max-width:60ch }
 .layout .clip-guide { background:linear-gradient(110deg,var(--ap-accent-soft),transparent),var(--ap-surface) }
-.clip-guide small { color:var(--ap-text-2) }
+.clip-guide small:not(.clip-beta) { color:var(--ap-text-2) }
 @media (prefers-reduced-motion:no-preference) {
     .layout .pane:not([hidden]) { animation:pref-in .17s ease-out }
     @keyframes pref-in { from { opacity:.35; transform:translateY(4px) } }

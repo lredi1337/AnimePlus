@@ -788,7 +788,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     currentLoadedItems = [];
                     currentLoadedStatus = status;
                     const labelText = status === 'rewatching' ? '«Пересматриваю»' : '«Смотрю»';
-                    watchingContainer.innerHTML = `<div class="loading-text">В списке ${labelText} пока ничего нет.</div>`;
+                    watchingContainer.innerHTML = `<div class="loading-text">${res?.success ? `В списке ${labelText} пока ничего нет.` : 'Shikimori не отвечает. Ваш список на месте, проверьте интернет.'}</div>`;
+                    if (!res?.success) {
+                        const retry = document.createElement('button');
+                        retry.type = 'button';
+                        retry.className = 'btn-secondary';
+                        retry.textContent = 'Повторить';
+                        retry.onclick = () => loadShikiList(status);
+                        watchingContainer.firstChild.append(document.createElement('br'), retry);
+                    }
                     if (filterNote) filterNote.textContent = '';
                 }
                 return;

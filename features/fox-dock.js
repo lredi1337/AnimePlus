@@ -132,7 +132,7 @@
         const tip = el('div', { class: 'tip', role: 'dialog', 'aria-label': 'Подсказка Anime+', hidden: '' },
             el('div', { class: 'pic' }, foxIcon('hello')),
             el('div', {},
-                el('p', {}, 'Топ Shikimori, оценка тайтла и случайное аниме теперь здесь, в моём меню. Нажмите на меня в любой момент, а если мешаю, перетащите в другой угол.'),
+                el('p', {}, 'Это я, лиса Anime+. В моём меню расписание, топ, случайное аниме и оценка тайтла. Если мешаю, перетащите в другой угол.'),
                 el('div', { class: 'row' }, tipLater, tipGo)));
         root.append(el('style', {}, STYLE), menu, tip, fab);
         document.documentElement.append(host);
@@ -177,13 +177,23 @@
         };
 
         if (guide) {
-            guide.read().then((state) => {
-                if (state.dockTipDone || scope.disposed) return;
+            let waiting = false;
+            const offerTip = (state) => {
+                // На странице тайтла лиса сначала рассказывает о плеере: две подсказки сразу никто не читает
+                if (waiting || state.dockTipDone || scope.disposed || (provider.isTitlePage() && !state.tipsDone)) return;
+                waiting = true;
                 scope.timeout(() => {
+                    waiting = false;
                     if (host.hidden || topFrame || !menu.hidden) return;
                     tip.hidden = false;
                 }, TIP_DELAY_MS);
-            }).catch(() => {});
+            };
+            guide.read().then(offerTip).catch(() => {});
+            const onGuide = (changes, area) => {
+                if (area === 'local' && changes[guide.KEY]) offerTip(guide.normalize(changes[guide.KEY].newValue));
+            };
+            chrome.storage.onChanged.addListener(onGuide);
+            scope.add(() => chrome.storage.onChanged.removeListener(onGuide));
         }
         scope.listen(tipLater, 'click', closeTip);
         scope.listen(tipGo, 'click', () => { setOpen(true); });

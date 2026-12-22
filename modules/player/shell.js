@@ -14,6 +14,8 @@
     const SEEN_MAX_TITLES = 300;
     const SEEN_AT = 0.8;
     const SYNC_MS = 400;
+    // Короткие задержки при перемотке не показываем
+    const BUFFERING_MS = 600;
     const DOUBLE_CLICK_MS = 250;
     // Столько ждём автозапуск следующей серии, потом показываем кнопку
     const AUTOSTART_WAIT_MS = 6000;
@@ -586,7 +588,7 @@
                 feedback.className = 'cap';
                 feedback.setAttribute('role','status');
                 const edit = document.createElement('button');
-                edit.className = 'row';
+                edit.className = 'row clip-make';
                 edit.textContent = 'Создать клип';
                 edit.title = 'Бета-версия. Создание и сохранение клипов могут работать нестабильно.';
                 edit.onclick = () => {
@@ -981,6 +983,7 @@
             }
         }
 
+        let waitsSince = 0;
         function sync() {
             applySkin();
             const v = player.video();
@@ -1010,6 +1013,11 @@
             const autoStarting = (!!(options.expectsAutoStart && options.expectsAutoStart()) && Date.now() - bornAt < AUTOSTART_WAIT_MS)
                 || !!(options.takingOver && options.takingOver());
             setMode(playerMode({ active: player.started(v), ready: player.ready(v), adPlaying, hasVideo: !!v, autoStarting }));
+            // Данных не хватает: без индикатора застывший кадр выглядит как зависание
+            const waits = mode === 'play' && !!v && !v.ended && !v.error && (v.seeking || (!v.paused && v.readyState < 3));
+            if (!waits) waitsSince = 0;
+            else if (!waitsSince) waitsSince = Date.now();
+            rootEl.classList.toggle('buffering', waits && Date.now() - waitsSince >= BUFFERING_MS);
             // Только после запуска: до него идёт реклама, и родное меню трогать незачем
             const watching = !!v && mode === 'play' && ad === 'none' && !gate && !autoStarting && !guideOpen;
             if (editor && (adPlaying || editor.video !== v || editor.src !== v.currentSrc)) editor.cancel(false);
@@ -1056,14 +1064,19 @@
                 return on && other ? [on.title, other.title] : null;
             }, text: 'Плеер тормозит? Здесь можно выбрать другой. Он продолжит с того же места и запустится сам, а полный экран не свернётся.' }
         ];
+        const CLIP_TIPS = [
+            { panel: 'settings', target: '.clip-make', anchor: '[data-act="settings"]', pose: 'wink', when: () => !!root.AgClip, text: 'Понравился момент? Нажмите «Создать клип», и он сохранится в «Моих клипах». Приятного просмотра!' }
+        ];
+        const GEAR_TIP = { target: '[data-act="settings"]', pose: 'down', text: 'Шестерёнка открывает настройки просмотра.' };
         const GUIDE_TIPS = [
-            { target: '.rail', pose: 'down', text: 'Клипы выделены золотым. Опенинг и эндинг отмечены на шкале. Если автопропуск включён, они пропускаются сами.' },
+            { target: '.rail', pose: 'down', text: 'Опенинг и эндинг отмечены прямо на шкале и при включённом автопропуске пролетают сами. Золотым здесь выделяются ваши клипы.' },
             { target: '.jump', pose: 'down', text: 'Меток нет или песня не пропустилась? Эта кнопка перематывает на 89 секунд.' },
             { target: '[data-act="episodes"]', pose: 'down', text: 'Эта кнопка открывает список серий. Серии меняются прямо здесь, даже в полном экране.' },
             { panel: 'episodes', target: '.grid', anchor: '[data-act="episodes"]', pose: 'right', text: 'Нажмите на номер, и серия сменится. Текущая серия выделена, просмотренные отмечены.' },
             ...SWITCH_TIPS,
-            { target: '[data-act="settings"]', pose: 'down', text: 'Шестерёнка открывает настройки просмотра.' },
-            { panel: 'settings', target: '.scroll', anchor: '[data-act="settings"]', pose: 'wink', text: 'Здесь качество, скорость и автопропуск. На этом всё, приятного просмотра!' }
+            GEAR_TIP,
+            { panel: 'settings', target: '.scroll', anchor: '[data-act="settings"]', pose: 'right', text: 'Здесь качество, скорость и автопропуск. Вид плеера, озвучки и клавиши меняются по ссылке внизу.' },
+            ...CLIP_TIPS
         ];
         let guideOpen = false;
         let guideStarted = false;
@@ -1127,10 +1140,11 @@
             options.guide.mark('play');
             let list = GUIDE_TIPS;
             if (await options.guide.tipsSeen()) {
-                // Подсказки уже видели до появления бесшовной смены: показываем только её
-                if (!options.guide.switchTipSeen || await options.guide.switchTipSeen()) return;
+                // Подсказки уже видели до появления бесшовной смены или клипов: показываем только то, чего в них не было
+                const seen = async (check) => !options.guide[check] || await options.guide[check]();
+                list = [...(await seen('switchTipSeen') ? [] : SWITCH_TIPS), ...(await seen('clipTipSeen') || !root.AgClip ? [] : [GEAR_TIP, ...CLIP_TIPS])];
+                if (!list.length) return;
                 await new Promise(r => setTimeout(r, SITE_LISTS_WAIT_MS));
-                list = SWITCH_TIPS;
             }
             // Кнопка панели может быть ещё скрыта, пока сайт не прислал списки: такие подсказки проверяются перед показом
             // У шага с панелью цель появляется только в открытой панели, поэтому проверяется её кнопка
@@ -1219,6 +1233,7 @@
             document.removeEventListener('mousemove', wake);
             document.removeEventListener('keydown', onKey, true);
             window.removeEventListener('keyup', onKeyUp, true);
+            document.removeEventListener('pointerdown', onPointer, true);
             document.body.classList.remove('ag-shell-on', 'ag-shell-panel', 'ag-shell-fault');
             if (player.inject) player.inject(false);
             if (globalThis.AgPlayerBoot) globalThis.AgPlayerBoot.release();
@@ -1239,6 +1254,10 @@
         };
 
         let spaceHandled = false;
+        // Кнопку выбрали клавишей Tab: пробел нажимает её. После мыши пробел по-прежнему ставит паузу
+        let byTab = false;
+        let spaceOnButton = false;
+        const onPointer = () => { byTab = false; };
 
         const onKey = (e) => {
             if (editor) {
@@ -1246,6 +1265,13 @@
                 return;
             }
             if (mode === 'ad') return;
+            if (e.key === 'Tab') byTab = true;
+            if (e.code === 'Space' && byTab && e.composedPath().some(n => n.tagName === 'BUTTON')) {
+                spaceOnButton = true;
+                e.stopPropagation();
+                wake();
+                return;
+            }
             if (e.key === 'Escape' && openPanel) {
                 e.stopPropagation();
                 closePanel();
@@ -1262,6 +1288,12 @@
 
         // Kodik переключает паузу при отпускании пробела: без перехвата видео сразу запускается снова
         const onKeyUp = (e) => {
+            if (e.code === 'Space' && spaceOnButton) {
+                // Нажатие кнопки делает браузер, а до Kodik пробел не доходит
+                spaceOnButton = false;
+                e.stopImmediatePropagation();
+                return;
+            }
             if (e.code !== 'Space' || !spaceHandled) return;
             spaceHandled = false;
             e.preventDefault();
@@ -1271,6 +1303,7 @@
         document.addEventListener('mousemove', wake);
         document.addEventListener('keydown', onKey, true);
         window.addEventListener('keyup', onKeyUp, true);
+        document.addEventListener('pointerdown', onPointer, true);
         const safeSync = guarded(sync);
         const syncTimer = setInterval(safeSync, SYNC_MS);
         applySkin();

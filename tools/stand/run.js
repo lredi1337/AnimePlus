@@ -17,7 +17,7 @@ const KODIK_TAB_TITLES = {
 };
 const SHELL = "document.getElementById('ag-shell').shadowRoot";
 const CVH = "document.querySelector('.shadow-root-container').shadowRoot";
-const GUIDE_DONE = "chrome.storage.local.set({ ag_guide: { tourDone: true, tipsDone: true, switchTipDone: true, dockTipDone: true, questHidden: true } })";
+const GUIDE_DONE = "chrome.storage.local.set({ ag_guide: { tourDone: true, tour: 17, tipsDone: true, switchTipDone: true, clipTipDone: true, dockTipDone: true, questHidden: true } })";
 
 function parseArgs(argv) {
     const [scenario, ...rest] = argv;
@@ -471,7 +471,7 @@ async function accuracy(opts) {
     try {
         const extId = await b.loadExtension(dir);
         const worker = await b.serviceWorker(extId);
-        await b.ev(worker, "chrome.storage.local.set({ ag_guide: { tourDone: true, tipsDone: true, switchTipDone: true, questHidden: true }, ag_settings: { audioDebug: true, autoSkip: false, autoPlay: false } })");
+        await b.ev(worker, "chrome.storage.local.set({ ag_guide: { tourDone: true, tour: 17, tipsDone: true, switchTipDone: true, clipTipDone: true, questHidden: true }, ag_settings: { audioDebug: true, autoSkip: false, autoPlay: false } })");
         const titles = opts.url ? opts.url.split(',') : ['https://jut-su.net/3552-monolog-farmacevta-h2.html'];
         for (const url of titles) {
             r.info('тайтл', url);
@@ -619,7 +619,7 @@ async function follow(opts) {
         const extId = await b.loadExtension(dir);
         const worker = await b.serviceWorker(extId);
         const startSettings = { audioDebug: true, evenSound: !!process.env.STAND_EVEN, ...(opts.speed ? { playbackRate: opts.speed } : {}) };
-        await b.ev(worker, `chrome.storage.local.set({ ag_guide: { tourDone: true, tipsDone: true, switchTipDone: true, questHidden: true }, ag_settings: ${JSON.stringify(startSettings)} })`);
+        await b.ev(worker, `chrome.storage.local.set({ ag_guide: { tourDone: true, tour: 17, tipsDone: true, switchTipDone: true, clipTipDone: true, questHidden: true }, ag_settings: ${JSON.stringify(startSettings)} })`);
         const page = await openTitle(b, opts.url || 'https://jut-su.net/67-magicheskaja-bitva-r1.html');
         let frame = null;
         for (const t of (await b.targets('iframe')).filter(x => /kodikplayer|kodik./.test(x.url))) {

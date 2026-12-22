@@ -94,7 +94,7 @@
         if(!list.length)body.append(el('p','Пока нет подписок. В расписании выберите аниме и подпишитесь на нужную озвучку.'));
         for(const v of [...list].sort((a,b)=>Number(!!b.url)-Number(!!a.url))){
             const available=/^https:\/\//i.test(v.url)&&AgSites.byUrl(v.url);
-            const item=row(v.russian||v.name,[v.voice,'Серия '+v.ep,available?'Вышла':v.state==='disabled'?'Сайт отключён':'Ждём'].join(' · '));
+            const item=row(v.russian||v.name,[v.voice,'Серия '+v.ep,available?'Вышла':v.state==='disabled'?'Сайт отключён':v.state==='expired'?'Не вышла за 14 дней':v.state==='missing'?'Нет на YummyAnime':'Ждём'].join(' · '));
             if(available)item.append(link('Смотреть',v.url));
             item.append(action(available?'Убрать':'Отписаться',async()=>{
                 const res=await chrome.runtime.sendMessage({action:'voice_watch',remove:v.key});
@@ -107,7 +107,7 @@
     function help(data){
         const state=AgGuide.normalize(data[AgGuide.KEY]);
         const {done,total}=AgGuide.progress(state);
-        const list=el('details'),summary=el('summary','Задания Кицу · '+done+' из '+total);
+        const list=el('details'),summary=el('summary','Задания лисы · '+done+' из '+total);
         list.append(summary);
         for(const task of AgGuide.TASKS)list.append(row((state.tasks[task.id]?'✓ ':'○ ')+task.title,task.hint));
         list.append(action(state.questHidden?'Показать задания в попапе':'Скрыть задания в попапе',async b=>{

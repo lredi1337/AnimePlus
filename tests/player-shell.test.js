@@ -577,3 +577,28 @@ test('Только попап и выбранный плеер могут зап
     shell.destroy();
     assert.equal(w.popupListener,null);
 });
+
+test('пробел на кнопке, выбранной клавишей Tab, нажимает её, а после мыши ставит паузу', () => {
+    const { w, sh, shell } = mount();
+    const v = w.document.querySelector('video.fp-engine');
+    let pauses = 0;
+    Object.defineProperty(v, 'paused', { get: () => false, configurable: true });
+    v.pause = () => { pauses++; };
+    let nativeToggles = 0;
+    w.document.addEventListener('keyup', () => { nativeToggles++; });
+    const button = sh.querySelector('[data-act="voices"]');
+    const press = (type, code) => {
+        const e = new w.KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true, composed: true });
+        button.dispatchEvent(e);
+        return e.defaultPrevented;
+    };
+    press('keydown', 'Tab');
+    assert.equal(press('keydown', 'Space'), false, 'нажатие остаётся браузеру');
+    assert.equal(press('keyup', 'Space'), false);
+    assert.deepEqual({ pauses, nativeToggles }, { pauses: 0, nativeToggles: 0 });
+
+    button.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, composed: true }));
+    press('keydown', 'Space');
+    assert.equal(pauses, 1);
+    shell.destroy();
+});

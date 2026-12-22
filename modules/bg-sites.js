@@ -66,7 +66,7 @@ async function searchDleSite(site, { titles, year }) {
     for (const query of titles.slice(0, 3)) {
         try {
             const res = await fetch(site.home + site.dle.searchPath + encodeURIComponent(query));
-            if (!res.ok) continue;
+            if (!res.ok) { unreachable = true; continue; }
             const cards = parseDleSearchCards(await res.text(), site);
             // Рядом с выдачей бывают блоки популярного: похожее название оттуда — чужой тайтл
             const same = findSameTitle(cards, { titles, year });
@@ -92,7 +92,7 @@ async function searchYaniSite(site, { titles, year, shikimoriId }) {
     for (const query of titles.slice(0, 3)) {
         try {
             const res = await fetch(`${site.home}/api/search?q=${encodeURIComponent(query)}&limit=20`);
-            if (!res.ok) continue;
+            if (!res.ok) { unreachable = true; continue; }
             const list = (await res.json()).response || [];
             if (shikimoriId) {
                 const exact = list.find(a => a.remote_ids && String(a.remote_ids.shikimori_id) === String(shikimoriId));

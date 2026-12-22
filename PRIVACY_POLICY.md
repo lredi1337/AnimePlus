@@ -54,10 +54,11 @@
 1. **Информационные аниме-базы и API:**
    * `shikimori.io`, `shikimori.one`, `shikimori.me`
    * `kitsu.io`
+   * `api.animetop.info` (поиск тайтлов AnimeVost: передаётся только название аниме)
    * `anime-plus-db.ruscadred.workers.dev`, `cdn.jsdelivr.net`, `raw.githubusercontent.com`
    * *Цель:* получение публичных метаданных (название аниме, обложки, эпизоды, отпечатки песен для распознавания).
 2. **Аниме-порталы и плееры:**
-   * `animego.me`, `animego.org`, `jut-su.net`, `ru.yummyani.me`, `old.yummyani.me`, `yummyanime.tv`, `animego.online`, `yammyanime.club`, `animevost.org` и его зеркала на `vost.pw`
+   * `animego.me`, `animego.org`, `jut-su.net`, `ru.yummyani.me`, `old.yummyani.me`, `ru.yummy-ani.me`, `old.yummy-ani.me`, `yummyanime.tv`, `animego.online`, `yammyanime.club`, `animevost.org` и его зеркала на `vost.pw`
    * Плееры `kodik.info`, `kodikplayer.com`, `aniboom.one`, `alloha.yani.tv`, `thealloha.club`, `player.aksor.tv`, `player.cdnvideohub.com`, `ceramet.net` и их официальные веб-зеркала. Собственный плеер сайтов на `ani5.top`, `ani6.top`, `ani7.top`: расширение только нажимает в нём кнопку перехода на Kodik.
    * *Цель:* внедрение пользовательского интерфейса управления плеером на целевых страницах, а также получение звука серии для анализа заранее с серверов, которые использует сам плеер.
 

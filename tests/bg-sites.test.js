@@ -147,3 +147,21 @@ test('AnimeVost есть в списке сайтов, где ищется та�
     const { ctx } = makeVost({ answers: {} });
     assert.ok(ctx.AgSites.searchable().some(s => s.id === 'animevost'));
 });
+
+test('сбой сайта не выдаётся за отсутствие тайтла и не запоминается', async () => {
+    for (const siteId of ['jutsu', 'animego', 'yummyanime_tv', 'yummy_ru']) {
+        let online = false;
+        const session = {};
+        const ctx = loadInContext(['modules/shared/sites.js', 'modules/shared/title-match.js', 'modules/bg-cache.js', 'modules/bg-sites.js'], {
+            console: { error() {}, warn() {}, log() {} },
+            fetch: async () => (online ? { ok: true, text: async () => '', json: async () => ({ response: [] }) } : { ok: false, status: 503 }),
+            chrome: { storage: { session: { get: async (keys) => ({ [[].concat(keys)[0]]: session[[].concat(keys)[0]] }), set: async () => {} } } },
+            fetchShikimoriApi: async () => null
+        });
+        ctx.updateStorageObject = async (key, mutator) => { session[key] = session[key] || {}; await mutator(session[key]); };
+        const ask = async () => (await ctx.resolveAllSites({ titles: ['Cowboy Bebop', 'Ковбой Бибоп'], year: '1998' }, { siteIds: [siteId] }))[0];
+        assert.equal((await ask()).timedOut, true, siteId);
+        online = true;
+        assert.deepEqual({ ...(await ask()) }, { siteId, url: null, timedOut: false });
+    }
+});

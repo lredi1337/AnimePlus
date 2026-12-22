@@ -355,7 +355,7 @@ test('серия, досмотренная на другом сайте, зде�
     await flush();
 
     env = makeEnv({ localStorage, far: { 62218: { 3: { position: 0, ts: Date.now() + 1000 } } } });
-    assert.deepEqual(await askResume(env), []);
+    assert.deepEqual((await askResume(env)).map(m => ({ time: m.time, finished: m.finished })), [{ time: 0, finished: true }]);
 });
 
 test('конец серии уходит в общее место как «досмотрена»', async () => {
@@ -429,4 +429,14 @@ test('после отключения сообщения плеера не со�
     env.playKodik(1, 1300);
     await flush();
     assert.equal(env.log.length, 0);
+});
+
+test('досмотренная серия: только первый вопрос после открытия страницы ведёт на следующую', async () => {
+    const localStorage = makeStorage();
+    let env = makeEnv({ localStorage });
+    playOurs(env, 1300, 1320);
+    env.leavePage();
+    env = makeEnv({ localStorage });
+    assert.deepEqual((await askResume(env)).map(m => ({ time: m.time, finished: m.finished })), [{ time: 0, finished: true }]);
+    assert.deepEqual(await askResume(env), [], 'серию выбрал зритель: он пересматривает её');
 });

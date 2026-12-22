@@ -1,5 +1,5 @@
 // popup/guide-tour.js
-// Экскурсия по окну расширения при первом открытии, задания лисы, которые отмечаются сами, и просьба об оценке
+// Экскурсия по окну расширения: полная при первом открытии, короткая после большого обновления. Задания лисы, которые отмечаются сами, и просьба об оценке
 
 (async function () {
     'use strict';
@@ -11,15 +11,20 @@
     const GAP = 12;
     const EDGE = 8;
 
+    // page: раздел, который лиса открывает сама. fresh: шаг короткой экскурсии для тех, кто прошёл прежнюю
     const STEPS = [
-        { pose: 'hello', text: 'Привет! Я лиса Anime+. За минуту покажу, что тут к чему.' },
-        { target: '#sitesToggle', pose: 'down', text: 'Нажмите сюда, чтобы увидеть все сайты с аниме. Нажатие на сайт открывает его, а в «Управлении» можно выключить Anime+ для отдельных сайтов.' },
-        { target: '[data-page="2"]', pose: 'up', text: 'В библиотеке ваши списки. Подключите Shikimori, чтобы просмотренные серии отмечались автоматически.' },
-        { pose: 'right', text: 'На каждом сайте с аниме в правом нижнем углу будет мой значок. В нём Топ Shikimori поверх сайта, оценка тайтла и случайное аниме. Значок можно перетащить в любой угол.' },
-        { target: '[data-page="1"]', pose: 'down', text: 'В «Обзоре» откройте «Мои клипы», чтобы посмотреть сохранённые видео. Здесь же можно пройти тест, открыть расписание, топ, случайное аниме или найти музыку из серии.' },
-        { target: '#btnSettings', pose: 'up', text: 'За шестерёнкой озвучка, горячие клавиши и случайное аниме.' },
-        { target: '.home-link', pose: 'wink', text: 'Нажмите на логотип для перехода в Anime+ Home. А написать нам можно в «Обзоре».' },
-        { pose: 'party', text: 'Вот и всё! Дальше шесть заданий: выполняйте их как удобно, а отмечаться они будут сами.', last: true }
+        { pose: 'hello', title: 'Привет! Я лиса Anime+', text: 'За минуту покажу, где что лежит. Разделы буду открывать сама.', only: 'full' },
+        { pose: 'wow', title: 'Anime+ обновился', text: 'Окно теперь другое. Покажу только новое, это быстро.', only: 'fresh' },
+        { page: 0, target: '.vsearch', pose: 'up', fresh: true, title: 'Найти аниме', text: 'Напишите название, и откроется Anime+ Home: там каталог и все сайты, где есть этот тайтл. Логотип вверху ведёт туда же.' },
+        { page: 0, target: '#shortcuts', pose: 'down', fresh: true, title: 'Быстрые действия', text: 'Три любимые кнопки всегда под рукой. Поменять их можно значком справа.' },
+        { page: 1, target: '.vfeatures', pose: 'wink', fresh: true, title: 'Обзор', text: 'Не знаете, что посмотреть? Начните с подбора или случайного. Здесь же расписание, топ и музыка из серии.' },
+        { page: 1, target: '#btnClips', pose: 'party', fresh: true, title: 'Мои клипы', text: 'Сохраняйте любимые моменты прямо из плеера. Все они соберутся здесь, и к каждому можно вернуться в серии.' },
+        { page: 2, target: '#shiki-auth-box', pose: 'right', fresh: true, title: 'Библиотека', text: 'Свои списки можно вести и без аккаунта, они хранятся на этом устройстве. А с Shikimori серии отмечаются сами.' },
+        { page: 0, target: '#sitesToggle', pose: 'up', title: 'Сайты', text: 'Все сайты с аниме в одном списке. Нажмите на сайт, чтобы открыть его. В «Управлении» Anime+ можно выключить на любом из них.' },
+        { page: 0, target: '#btnSettings', pose: 'up', fresh: true, title: 'Всё под ваш вкус', text: 'За шестерёнкой стили оформления, вид плеера, любимые озвучки и клавиши.' },
+        { page: 0, pose: 'right', title: 'Я есть и на сайтах', text: 'Ищите меня в углу страницы. В моём меню расписание, топ, случайное аниме и оценка тайтла. Мешаю? Перетащите в другой угол.' },
+        { page: 0, pose: 'party', title: 'Готово!', text: 'Теперь задания. Выполняйте в любом порядке, отмечу их сама.', only: 'full' },
+        { page: 0, pose: 'party', title: 'Вот и всё новое', text: 'В плеере я ещё покажу, как сохранять клипы. Приятного просмотра!', only: 'fresh' }
     ];
 
     $('supportFox').innerHTML = AgGuideFox.svg('wink');
@@ -108,8 +113,14 @@
     const bubble = $('tourBubble');
     let index = 0;
     let steps = [];
+    const fresh = state.tourDone;
 
     const visible = (el) => !!el && el.offsetWidth > 0 && el.offsetHeight > 0;
+
+    const openPage = (page) => {
+        const tab = document.querySelector(`.vnav [data-page="${page}"]`);
+        if (tab && tab.getAttribute('aria-pressed') !== 'true') tab.click();
+    };
 
     function place(step) {
         const target = step.target ? document.querySelector(step.target) : null;
@@ -123,25 +134,33 @@
         }
         target.scrollIntoView({ block: 'nearest' });
         const r = target.getBoundingClientRect();
-        hole.style.left = `${r.left - HOLE_PAD}px`;
+        // Блок во всю ширину окна: рамка остаётся внутри, иначе её боковые стороны не видны
+        const left = Math.max(HOLE_PAD, r.left - HOLE_PAD);
+        hole.style.left = `${left}px`;
         hole.style.top = `${r.top - HOLE_PAD}px`;
-        hole.style.width = `${r.width + HOLE_PAD * 2}px`;
+        hole.style.width = `${Math.min(page.w - HOLE_PAD, r.right + HOLE_PAD) - left}px`;
         hole.style.height = `${r.height + HOLE_PAD * 2}px`;
         const below = r.bottom + GAP;
-        const fitsBelow = below + size.height <= page.h - EDGE;
-        const top = fitsBelow ? below : r.top - GAP - size.height;
+        const lowest = page.h - EDGE - size.height;
+        const above = r.top - GAP - size.height;
+        // Высокий блок занимает почти всё окно: тогда облачко ложится на его нижний край, а начало остаётся видно
+        const top = below <= lowest ? below : above >= EDGE ? above : lowest;
         bubble.style.left = `${Math.round((page.w - size.width) / 2)}px`;
         bubble.style.top = `${Math.max(EDGE, Math.round(top))}px`;
     }
 
     function show() {
         const step = steps[index];
+        const last = index === steps.length - 1;
+        if (step.page !== undefined) openPage(step.page);
         $('tourFox').innerHTML = AgGuideFox.svg(step.pose);
+        $('tourTitle').textContent = step.title;
         $('tourText').textContent = step.text;
         $('tourCount').textContent = `${index + 1} из ${steps.length}`;
+        $('tourBar').style.width = `${Math.round((index + 1) / steps.length * 100)}%`;
         $('tourBack').hidden = index === 0;
-        $('tourNext').textContent = step.last ? 'Показать задания' : 'Дальше';
-        $('tourSkip').hidden = !!step.last;
+        $('tourNext').textContent = !last ? 'Дальше' : fresh ? 'Понятно' : 'Показать задания';
+        $('tourSkip').hidden = last;
         place(step);
         $('tourNext').focus({ preventScroll: true });
     }
@@ -149,14 +168,17 @@
     async function finish() {
         tour.hidden = true;
         document.documentElement.classList.remove('tour-open');
-        state = await AgGuide.patch({ tourDone: true });
-        questOpen = true;
+        openPage(0);
+        state = await AgGuide.patch({ tourDone: true, tour: AgGuide.TOUR });
+        questOpen = !fresh;
         renderQuest();
         renderRate();
+        // Окно могло остаться прокрученным после шагов: без этого обещанные задания оказывались выше видимой части
+        if (questOpen && !questCard.hidden) questCard.scrollIntoView({ block: 'start' });
     }
 
     $('tourNext').addEventListener('click', () => {
-        if (steps[index].last) return finish();
+        if (index === steps.length - 1) return finish();
         index++;
         show();
     });
@@ -178,11 +200,13 @@
         if ($('popupApp').classList.contains('ext-off')) return;
         document.documentElement.classList.add('tour-open');
         tour.hidden = false;
-        steps = STEPS.filter(s => !s.target || visible(document.querySelector(s.target)));
+        // Разделы лиса открывает сама, поэтому до их открытия их содержимое ещё не видно
+        steps = STEPS.filter(s => (s.only ? s.only === (fresh ? 'fresh' : 'full') : !fresh || s.fresh)
+            && (!s.target || s.page > 0 || visible(document.querySelector(s.target))));
         index = 0;
         show();
     }
 
     // Окно достраивается после загрузки списка из Shikimori: ждём, чтобы подсветка попала в нужное место
-    if (!state.tourDone) setTimeout(start, 500);
+    if (state.tour < AgGuide.TOUR) setTimeout(start, 500);
 })();

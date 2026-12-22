@@ -94,13 +94,14 @@ test('у лисы разные позы, а неизвестная не лома
 
 const PLAYER = `<!doctype html><html><head><title>Тайтл</title></head><body class="serial active-player player-is-ready"><div class="serial-series-box"><select><option value="1" selected>1 серия</option><option value="2">2 серия</option></select></div><div class="serial-translations-box"><select><option value="1" selected>A</option><option value="2">B</option></select></div><div class="fp-player"><video class="fp-engine"></video></div></body></html>`;
 
-async function mountShell(seen = false) {
+async function mountShell(seen = false, { clip = false, clipSeen } = {}) {
     const dom = new JSDOM(PLAYER, { url: 'https://kodikplayer.com/serial/1/a/720p', runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
     w.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } } };
     w.eval(read('modules/player/adapters.js'));
     w.eval(read('modules/player/shell-view.js'));
     w.eval(read('modules/player/shell.js'));
+    if (clip) w.AgClip = { open() {} };
     const marks = [];
     let done = 0;
     const shell = w.AgPlayerShell.create({
@@ -112,6 +113,7 @@ async function mountShell(seen = false) {
             mark: (id) => marks.push(id),
             fox: (pose) => `<svg data-pose="${pose}"></svg>`,
             tipsSeen: async () => seen,
+            ...(clipSeen === undefined ? {} : { clipTipSeen: async () => clipSeen, switchTipSeen: async () => true }),
             tipsDone: () => { done++; }
         }
     });
@@ -167,7 +169,7 @@ test('бесшовная смена: новичок видит её в подс�
 
 test('о смене плеера лиса рассказывает только в плеере: в заданиях её нет', async () => {
     const { AgGuide } = loadGuide({});
-    assert.deepEqual([...AgGuide.TASKS.map(t => t.id)], ['play', 'skip', 'panel', 'dock', 'shiki', 'settings']);
+    assert.deepEqual([...AgGuide.TASKS.map(t => t.id)], ['play', 'skip', 'panel', 'dock', 'clip', 'shiki', 'settings']);
     assert.equal(AgGuide.normalize({ switchTipDone: true }).switchTipDone, true);
 });
 
@@ -178,7 +180,7 @@ test('значок лисы: своё задание и разовая подс�
     // Прошёл всё обучение до появления значка: просьба об оценке не откладывается из-за нового задания
     const state = AgGuide.normalize({ tourDone: true, firstSeen: 1, tasks: { play: true, skip: true, panel: true, settings: true } });
     assert.equal(AgGuide.ratingDue(state, 2), true);
-    assert.equal(AgGuide.progress(state).total, 6);
+    assert.equal(AgGuide.progress(state).total, 7);
 });
 
 test('плеер выбирается своей кнопкой, а лиса рассказывает о нём перед настройками', async () => {
@@ -235,7 +237,7 @@ test('лиса сначала показывает кнопку, потом ра
 test('панель настроек перерисовалась во время подсказки: подсветка остаётся', async () => {
     const { sh, shell } = await mountShell();
     const box = sh.querySelector('.guide');
-    for (let i = 0; i < 15 && !/приятного просмотра/.test(box.querySelector('p').textContent); i++) box.querySelector('.go').click();
+    for (let i = 0; i < 15 && !/качество, скорость/.test(box.querySelector('p').textContent); i++) box.querySelector('.go').click();
     assert.ok(sh.querySelector('.panel .scroll').classList.contains('guide-spot'));
     // Перерисовка панели, как после прихода списка качества: скорость меняется нажатием
     sh.querySelector('.panel .scroll .chip, .panel .scroll button').click();
@@ -255,4 +257,88 @@ test('экскурсия по окну расширения показывает
     for (const b of doc.querySelectorAll('.bottom-tab')) assert.ok(b.getAttribute('aria-label') && b.dataset.tip, `у значка ${b.id} есть название и подсказка`);
     const named = [...tour.matchAll(/«([^»]+)»/g)].map(m => m[1]).filter(n => ['Музыка', 'Плеер', 'Топ'].includes(n));
     for (const name of named) assert.ok(tabs.includes(name), `кнопка «${name}» есть в окне`);
+});
+
+// Окно расширения без загрузки списков: только разметка, меню разделов и экскурсия
+async function openTour(state) {
+    const w = new JSDOM(read('popup/popup.html').replace(/<script[^>]*><\/script>/g, ''), { url: 'https://ext.test/popup/popup.html', runScripts: 'outside-only', pretendToBeVisual: true }).window;
+    const store = { ag_guide: state };
+    w.chrome = { tabs: { create() {} }, storage: { onChanged: { addListener() {} }, local: {
+        get: async (keys) => Object.fromEntries(keys.map(k => [k, store[k]])),
+        set: async (obj) => { Object.assign(store, obj); }
+    } } };
+    for (const p of ['offsetWidth', 'offsetHeight']) Object.defineProperty(w.HTMLElement.prototype, p, { get() { return this.closest('[hidden]') ? 0 : 50; }, configurable: true });
+    const scrolled = [];
+    w.Element.prototype.scrollIntoView = function () { scrolled.push(this.id); };
+    const tabs = [...w.document.querySelectorAll('.vnav button')];
+    for (const tab of tabs) tab.onclick = () => tabs.forEach((t) => {
+        t.setAttribute('aria-pressed', String(t === tab));
+        w.document.getElementById('page' + t.dataset.page).hidden = t !== tab;
+    });
+    for (const f of ['modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'popup/guide-tour.js']) w.eval(read(f));
+    await new Promise(r => setTimeout(r, 650));
+    const $ = (id) => w.document.getElementById(id);
+    const walk = async () => {
+        const steps = [];
+        while (!$('tour').hidden && steps.length < 20) {
+            steps.push([$('tourTitle').textContent, tabs.find(t => t.getAttribute('aria-pressed') === 'true').dataset.page, $('tourNext').textContent]);
+            $('tourNext').click();
+            await flush();
+        }
+        return steps;
+    };
+    return { w, $, store, scrolled, walk };
+}
+
+test('экскурсия сама открывает разделы, а в конце показывает задания', async () => {
+    const { w, $, store, scrolled, walk } = await openTour(undefined);
+    const steps = await walk();
+    const pageOf = (title) => steps.find(s => s[0] === title)[1];
+    assert.equal(pageOf('Обзор'), '1');
+    assert.equal(pageOf('Библиотека'), '2');
+    assert.equal(pageOf('Сайты'), '0');
+    assert.equal(steps.at(-1)[2], 'Показать задания');
+    assert.ok(!steps.some(s => /обновился/.test(s[0])));
+    assert.equal($('questCard').hidden, false);
+    assert.equal($('questToggle').getAttribute('aria-expanded'), 'true');
+    assert.equal(scrolled.at(-1), 'questCard', 'задания не остаются выше видимой части окна');
+    assert.equal(store.ag_guide.tour, 17);
+    w.close();
+});
+
+test('прошедшим прежнюю экскурсию лиса показывает только новое и один раз', async () => {
+    const old = await openTour({ tourDone: true, questHidden: true, tasks: { play: true } });
+    const steps = await old.walk();
+    assert.equal(steps[0][0], 'Anime+ обновился');
+    assert.ok(!steps.some(s => ['Сайты', 'Готово!'].includes(s[0])));
+    assert.equal(steps.at(-1)[2], 'Понятно');
+    assert.equal(old.$('questCard').hidden, true, 'скрытые задания не возвращаются');
+    assert.equal(old.store.ag_guide.tasks.play, true);
+    old.w.close();
+    const again = await openTour(old.store.ag_guide);
+    assert.equal(again.$('tour').hidden, true);
+    again.w.close();
+});
+
+test('о клипах лиса рассказывает новичку в конце, а прежним зрителям отдельно', async () => {
+    const fresh = await mountShell(false, { clip: true });
+    const texts = [];
+    const box = fresh.sh.querySelector('.guide');
+    while (!box.hidden && texts.length < 15) {
+        texts.push(box.querySelector('p').textContent);
+        if (/Создать клип/.test(texts.at(-1))) assert.ok(fresh.sh.querySelector('.clip-make').classList.contains('guide-spot'));
+        box.querySelector('.go').click();
+    }
+    assert.match(texts.at(-1), /Создать клип/);
+    fresh.shell.destroy();
+
+    const old = await mountShell(true, { clip: true, clipSeen: false });
+    await new Promise(r => setTimeout(r, 4100));
+    assert.equal(old.sh.querySelector('.guide').hidden, false);
+    assert.match(old.sh.querySelector('.guide .row span').textContent, /1 из 2/);
+    old.shell.destroy();
+    const seen = await mountShell(true, { clip: true, clipSeen: true });
+    await new Promise(r => setTimeout(r, 4100));
+    assert.equal(seen.sh.querySelector('.guide').hidden, true);
+    seen.shell.destroy();
 });

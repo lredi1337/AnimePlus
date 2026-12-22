@@ -151,6 +151,8 @@
         readSaved();
         const watchedEpisodes = new Map();
         let lastSaveTime = 0;
+        // Первый вопрос о месте после открытия страницы. Дальше серию выбирает зритель, и досмотренную он может пересмотреть
+        let opened = false;
         let shikiIdPromise = null;
         let shikiIdPageKey = null;
         // Место остановки этого тайтла на всех сайтах: { id, episodes: { [серия]: { position, ts } }, promise }
@@ -198,7 +200,7 @@
                 if (!watched.share || !watched.share.title.id) continue;
                 const { title, episode } = watched.share;
                 watched.share = null;
-                const item = { episode, position: watched.position, ts: watched.at || Date.now() };
+                const item = { episode, position: watched.position, duration: watched.duration, ts: watched.at || Date.now() };
                 if (!byTitle.has(title.id)) byTitle.set(title.id, []);
                 byTitle.get(title.id).push(item);
                 title.episodes[episode] = { position: item.position, ts: item.ts };
@@ -343,13 +345,18 @@
                 const key = `${location.pathname}#${episode}`;
                 const { source, origin } = e;
                 const started = generation;
-                sharedSoon().then(state => {
+                const first = !opened;
+                opened = true;
+                sharedSoon().then(async state => {
                     if (destroyed || started !== generation) return;
                     const local = getWatched(key);
                     const far = state && state.episodes[episode];
                     // Свежее то место, где серию смотрели последней, на каком бы сайте это ни было
                     const position = far && far.ts > (local.at || local.stamp) ? Number(far.position) || 0 : local.position;
-                    if (position >= MIN_RESUME_SEC) source.postMessage({ type: 'AG_RESUME', time: position }, origin);
+                    const last = first && position < MIN_RESUME_SEC ? await api.lastWatched() : null;
+                    if (destroyed || started !== generation) return;
+                    if (last && last.finished && String(last.episode) === episode) source.postMessage({ type: 'AG_RESUME', time: 0, finished: true }, origin);
+                    else if (position >= MIN_RESUME_SEC) source.postMessage({ type: 'AG_RESUME', time: position }, origin);
                 }).catch(() => {});
                 return;
             }
@@ -382,8 +389,10 @@
                 st.lastTime = ev.currentTime;
                 // Перемотать может только наш скрипт в плеере, поэтому место берём из его сообщений
                 if (ev.stream === 'ag' && longEnough) {
+                    opened = true;
                     watched.position = ev.currentTime / st.duration < FINISHED_RATIO ? ev.currentTime : 0;
                     // Несколько серий сохраняются разом: по этому времени видно, какую смотрели последней
+                    watched.duration = st.duration;
                     watched.at = Date.now();
                     watched.dirty = true;
                     // Первые секунды другим сайтам не сообщаем: место 0 для них значит «серия досмотрена»

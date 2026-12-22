@@ -11,15 +11,19 @@
         { id: 'play', title: 'Запустите серию', hint: 'На любом поддерживаемом сайте' },
         { id: 'skip', title: 'Пропустите песню', hint: 'Кнопкой +89 в плеере или автопропуском' },
         { id: 'panel', title: 'Откройте серии или озвучку', hint: 'Кнопки внизу плеера' },
-        { id: 'dock', title: 'Нажмите на лису в углу сайта', hint: 'Там Топ Shikimori и случайное аниме' },
+        { id: 'dock', title: 'Нажмите на лису в углу сайта', hint: 'Там расписание, топ и случайное аниме' },
+        { id: 'clip', title: 'Сохраните свой первый клип', hint: '«Создать клип» в настройках плеера' },
         { id: 'shiki', title: 'Подключите Shikimori', hint: 'Серии будут отмечаться сами' },
-        { id: 'settings', title: 'Загляните в настройки', hint: 'Шестерёнка вверху этого окна' }
+        { id: 'settings', title: 'Загляните в настройки', hint: 'Там оформление, вид плеера и озвучки' }
     ];
 
     const TASK_IDS = TASKS.map(t => t.id);
 
-    // Просьба об оценке не зависит от Shikimori (аккаунт есть не у всех) и от значка (его задание появилось позже)
-    const RATING_TASKS = TASK_IDS.filter(id => id !== 'shiki' && id !== 'dock');
+    // Номер экскурсии по окну. Поднимаем, когда окно заметно меняется: прошедшим старую лиса покажет только новое
+    const TOUR = 17;
+
+    // Просьба об оценке не зависит от Shikimori (аккаунт есть не у всех), от значка и клипов (их задания появились позже)
+    const RATING_TASKS = TASK_IDS.filter(id => !['shiki', 'dock', 'clip'].includes(id));
     const DAY_MS = 24 * 60 * 60 * 1000;
     const RATING_AFTER_MS = 3 * DAY_MS;
     const RATING_LATER_MS = 14 * DAY_MS;
@@ -28,7 +32,7 @@
     const normalize = (raw) => {
         const state = raw && typeof raw === 'object' ? raw : {};
         const tasks = state.tasks && typeof state.tasks === 'object' ? state.tasks : {};
-        return { tourDone: state.tourDone === true, questHidden: state.questHidden === true, tipsDone: state.tipsDone === true, switchTipDone: state.switchTipDone === true, dockTipDone: state.dockTipDone === true, rated: state.rated === true, firstSeen: Number(state.firstSeen) || 0, rateLaterUntil: Number(state.rateLaterUntil) || 0, rateLaterCount: Number(state.rateLaterCount) || 0, tasks };
+        return { tourDone: state.tourDone === true, tour: Number(state.tour) || 0, questHidden: state.questHidden === true, tipsDone: state.tipsDone === true, switchTipDone: state.switchTipDone === true, clipTipDone: state.clipTipDone === true, dockTipDone: state.dockTipDone === true, rated: state.rated === true, firstSeen: Number(state.firstSeen) || 0, rateLaterUntil: Number(state.rateLaterUntil) || 0, rateLaterCount: Number(state.rateLaterCount) || 0, tasks };
     };
 
     const progress = (state) => {
@@ -118,7 +122,7 @@
         return box;
     };
 
-    const api = { KEY, REVIEW_URL, TASKS, switchDemo, normalize, progress, ratingDue, ratingLater, read, patch, mark, reset };
+    const api = { KEY, TOUR, REVIEW_URL, TASKS, switchDemo, normalize, progress, ratingDue, ratingLater, read, patch, mark, reset };
     root.AgGuide = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

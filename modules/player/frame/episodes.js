@@ -204,7 +204,7 @@
             const k = known();
             const plan = gate.request({ dir, source, from, current: k && k.current, list: k && k.list });
             if (!plan || plan.edge) return false;
-            onSwitch(!source || source === 'end');
+            onSwitch(!source || source === 'end' || source === 'resume');
             if (!open(plan.to, dir)) {
                 gate.cancel();
                 return false;
