@@ -55,7 +55,7 @@ function animego(active = 5) {
     return env;
 }
 
-test('AnimeGO: резерв той же озвучки, перенос позиции, защита от повторов',()=>{
+test('AnimeGO: резерв той же озвучки, перенос позиции, защита от повторов',async()=>{
     const {doc,frame} = startPage(animegoHtml(5),'https://animego.me/anime/reinkarnaciya-2221',{autoRecover:true});
     Object.defineProperty(doc,'hidden',{value:false});
     doc.body.insertAdjacentHTML('beforeend',`
@@ -67,16 +67,136 @@ test('AnimeGO: резерв той же озвучки, перенос пози�
     doc.addEventListener('click',e=>clicks.push(e.target.dataset.providerSlug));
     const a = frame(), b = frame();
     a.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:5,currentTime:199,volume:0.4});
-    const stall = {type:'AG_STALL',episode:5,time:200};
+    // Зритель перемотал далеко вперёд, поток встал: плеер не успел сообщить новое место
+    const stall = {type:'AG_STALL',episode:5,time:900};
     b.send(stall);
     a.send({...stall,episode:6});
     assert.equal(clicks.length,0);
     a.send(stall);
     a.send(stall);
+    await tick();
     assert.deepEqual(clicks,['backup']);
     b.send({type:'AG_GET_HANDOFF',visible:true});
-    assert.equal(b.got.find(m=>m.type==='AG_HANDOFF').episode,5);
-    assert.ok(Math.abs(b.got.find(m=>m.type==='AG_HANDOFF').time-200)<1);
+    assert.equal(b.got.find(m=>m.type==='AG_HANDOFF').episode,'5');
+    assert.equal(b.got.find(m=>m.type==='AG_HANDOFF').time,900);
+});
+
+// Зависший плеер меняется на всех сайтах, где есть второй, а не только на AnimeGO
+for (const [name,url] of [
+    ['Jut-Su','https://jut-su.net/67-magicheskaja-bitva-r1.html'],
+    ['YummyAnime.TV','https://yummyanime.tv/1231-kiberpank-p1.html'],
+    ['AnimeGO.online','https://animego.online/98-magicheskaja-bitva-x1.html'],
+    ['YummyAnime.Club','https://yammyanime.club/catalog/item/kiberpank']
+]) {
+    test(name+': зависший плеер меняется по кругу один раз, выбор зрителя не трогаем',async t=>{
+        const titles = ['Kodik','CVH','Alloha','Трейлер'];
+        const {w,doc,frame,provider} = startPage(`<h1>Тайтл</h1><div data-player-anime-id="1">
+            <div class="tabs-block__select">${titles.map((x,i)=>`<button class="${i?'':'is-active'}">${x}</button>`).join('')}</div>
+            ${titles.map((x,i)=>`<div data-player-slot="${i}" data-player-title="Плеер ${x}" class="tabs-block__content"></div>`).join('')}</div>`,url,{autoRecover:true});
+        Object.defineProperty(doc,'hidden',{value:false});
+        let now = 1e12;
+        t.mock.method(w.Date,'now',()=>now);
+        const saved = [];
+        w.AgPlayerChoice.set = (...a)=>saved.push(a);
+        const tabs = [...doc.querySelectorAll('button')];
+        markOnClick(tabs,'is-active');
+        const active = ()=>doc.querySelector('.is-active').textContent;
+        const freeze = async time=>{
+            now += 200000;
+            const f = frame();
+            // Номер серии известен не каждому плееру
+            f.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:null,currentTime:time-1,volume:0.4});
+            f.send({type:'AG_STALL',time});
+            await tick();
+        };
+        await freeze(300);
+        assert.equal(active(),'CVH');
+        const next = frame();
+        next.send({type:'AG_GET_HANDOFF',visible:true});
+        const handoff = next.got.find(m=>m.type==='AG_HANDOFF');
+        assert.deepEqual([handoff.time,handoff.episode,handoff.volume],[300,null,0.4]);
+        await freeze(400);
+        assert.equal(active(),'Alloha');
+        // Все плееры уже пробовали: дело в сети, ходить по кругу и крутить рекламу незачем
+        await freeze(500);
+        assert.equal(active(),'Alloha');
+        assert.deepEqual(saved,[]);
+        // Повторный подбор плеера страницей не возвращает зрителя в зависший
+        provider.selectPreferredPlayer();
+        assert.equal(active(),'Alloha');
+    });
+}
+
+for (const [name,url] of [['YummyAnime','https://ru.yummyani.me/catalog/item/x'],['YummyAnime Old','https://old.yummyani.me/catalog/item/x']]) {
+    test(name+': зависший плеер меняется через меню сайта, серия остаётся',async()=>{
+        const {w,doc,frame} = startPage(`<h1>Тайтл</h1><iframe src="https://kodikplayer.com/x?episode=2"></iframe>
+            <div id="eps">${[1,2,3].map(n=>`<div role="button" data-selected="${n===2?1:0}">${n}</div>`).join('')}</div>
+            <div id="sel"><div class="s-control"><div class="s-singleValue">Плеер Kodik</div><div class="s-indicatorContainer"></div></div></div>`,url,{autoRecover:true});
+        Object.defineProperty(doc,'hidden',{value:false});
+        w.scrollTo = ()=>{};
+        const saved = [];
+        w.AgPlayerChoice.set = (...a)=>saved.push(a);
+        const eps = [...doc.querySelectorAll('#eps div')];
+        const select = n=>eps.forEach(e=>{e.dataset.selected = e.textContent===n ? '1' : '0';});
+        eps.forEach(e=>e.addEventListener('click',()=>select(e.textContent)));
+        const box = doc.getElementById('sel'), value = box.querySelector('.s-singleValue');
+        box.querySelector('.s-indicatorContainer').addEventListener('mousedown',()=>{
+            const open = box.querySelectorAll('.s-option');
+            if (open.length) return open.forEach(o=>o.remove());
+            for (const p of ['Kodik','Alloha','Aksor']) {
+                const o = doc.createElement('div');
+                o.className = 's-option';
+                o.textContent = 'Плеер '+p;
+                // Со сменой плеера сайт может открыть первую серию
+                o.onclick = ()=>{ value.textContent = 'Плеер '+p; select('1'); box.querySelectorAll('.s-option').forEach(x=>x.remove()); };
+                box.append(o);
+            }
+        });
+        const f = frame();
+        // Сайт открывает Kodik сразу на нужной серии, а сам Kodik называет её первой: верим странице
+        f.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:'1',currentTime:299,volume:0.4});
+        f.send({type:'AG_STALL',episode:'1',time:300});
+        await tick(1500);
+        const next = frame();
+        next.send({type:'AG_GET_HANDOFF',visible:true});
+        assert.equal(next.got.find(m=>m.type==='AG_HANDOFF').episode,'2');
+        assert.equal(value.textContent,'Плеер Alloha');
+        assert.equal(doc.querySelector('[data-selected="1"]').textContent,'2');
+        assert.deepEqual(saved,[]);
+    });
+}
+
+test('Зритель сам сменил зависший плеер: старый кадр второй раз его не меняет',async()=>{
+    const {doc,frame} = startPage(animegoHtml(5)+`
+        <button class="active" data-anime-player-target="translation" data-translation="12"></button>
+        <button class="active" data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="kodik"></button>
+        <button data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="backup"></button>`,'https://animego.me/anime/reinkarnaciya-2221',{autoRecover:true});
+    Object.defineProperty(doc,'hidden',{value:false});
+    const clicks = [];
+    doc.addEventListener('click',e=>clicks.push(e.target.dataset.providerSlug));
+    const f = frame();
+    f.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:null,currentTime:199,volume:0.4});
+    doc.dispatchEvent(new doc.defaultView.CustomEvent('ag-player-switch'));
+    f.send({type:'AG_STALL',time:200});
+    await tick();
+    assert.deepEqual(clicks,[]);
+});
+
+test('Зависание старой серии не меняет плеер, если зритель уже открыл другую',async()=>{
+    const {doc,frame} = startPage(animegoHtml(5)+`
+        <button class="active" data-anime-player-target="translation" data-translation="12"></button>
+        <button class="active" data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="kodik"></button>
+        <button data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="backup"></button>`,'https://animego.me/anime/reinkarnaciya-2221',{autoRecover:true});
+    Object.defineProperty(doc,'hidden',{value:false});
+    const clicks = [];
+    doc.addEventListener('click',e=>clicks.push(e.target.dataset.providerSlug));
+    const f = frame();
+    f.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:null,currentTime:199,volume:0.4});
+    doc.querySelector('[data-episode-number].active').classList.remove('active');
+    doc.querySelector('[data-episode-number="6"]').classList.add('active');
+    f.send({type:'AG_STALL',time:200});
+    await tick();
+    assert.deepEqual(clicks,[]);
 });
 
 test('AnimeGO: команда «дальше», пришедшая дважды подряд, сдвигает серию на одну', async () => {

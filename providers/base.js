@@ -110,6 +110,11 @@
          * Переключение на соседнюю серию решает общий замок (modules/shared/episode-switch.js в features/player-bridge.js)
          */
         pageEpisodes() { return null; }
+        /**
+         * Замена зависшему плееру: { current, name, open() } или null, если менять не на что.
+         * tried — имена уже пробованных плееров. Выбор зрителя для сайта замена не меняет
+         */
+        async recoveryTarget() { return null; }
 
         /** Открыть серию с этим номером кнопкой самого сайта. dir — куда шли: 'next' | 'prev'. true — нажато */
         openEpisode(label, dir) { return false; }

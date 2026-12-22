@@ -389,6 +389,18 @@
             if (runs(q('video.ad-module-player'))) return 'playing';
             return shown(q('.ad-wait-screen')) || shown(q('.ad-player')) ? 'visible' : 'none';
         },
+        // Плеер сменился сам, без нажатия зрителя: Chrome не даёт запустить ролик со звуком, а серия ждёт его конца.
+        // Тогда ролик идёт без звука
+        async resumeAd() {
+            const ad = q('video.ad-module-player');
+            if (!ad || !ad.paused || ad.ended || ad.readyState < 2) return;
+            try { await ad.play(); }
+            catch (e) {
+                if (e.name !== 'NotAllowedError') return;
+                ad.muted = true;
+                await ad.play().catch(() => {});
+            }
+        },
         start(v) {
             const root = cvhShadow();
             const b = root && root.querySelector('.playButton');

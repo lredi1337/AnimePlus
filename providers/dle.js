@@ -229,6 +229,19 @@
             const tab = this.playerTabs()[index];
             if (!tab) return;
             window.AgPlayerChoice.set(this.site.id, tab.title);
+            this.openTab(tab);
+        }
+
+        // Временная замена не должна менять предпочтение зрителя: до ухода со страницы держим её, в хранилище не пишем
+        async recoveryTarget(tried) {
+            const tabs = this.playerTabs();
+            const current = tabs.find(t => t.el.classList.contains('is-active'))?.title;
+            if (!current) return null;
+            const next = tabs.find(t => t.title !== current && !tried.has(t.title));
+            return next ? { current, name: next.title, open: () => this.openTab(next) } : null;
+        }
+
+        openTab(tab) {
             this.playerChoice = tab.title;
             tab.el.click();
             window.AgNativeFs.retidy();

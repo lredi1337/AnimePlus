@@ -7,6 +7,8 @@
     'use strict';
 
     const WAIT_MS = 45000;
+    // Реклама перед серией бывает длиннее минуты и в срок не входит, но и бесконечно её не ждём
+    const AD_MAX_MS = 5 * 60000;
     const CHECK_MS = 1500;
     const NEAR_SEC = 15;
     const EXACT_SEC = 2;
@@ -46,7 +48,8 @@
                 opened.currentTime = time;
                 setPendingSeek(null);
             }
-            const deadline = Date.now() + WAIT_MS;
+            const adLimit = Date.now() + AD_MAX_MS;
+            let deadline = Date.now() + WAIT_MS;
             let startedAt = 0;
             let volumeSet = false;
             const check = setInterval(() => {
@@ -67,7 +70,16 @@
                     if (play) startOnce();
                     return undefined;
                 }
-                if (player.adState(v) !== 'none') return undefined;
+                if (player.adState(v) !== 'none') {
+                    if (Date.now() < adLimit) {
+                        deadline = Date.now() + WAIT_MS;
+                        if (play) {
+                            until = deadline;
+                            if (player.resumeAd) player.resumeAd();
+                        }
+                    }
+                    return undefined;
+                }
                 // Громкость зрителя переходит с ним в новый плеер
                 if (!getSettings().playerMuted && !volumeSet) {
                     volumeSet = true;

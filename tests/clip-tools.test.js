@@ -47,8 +47,9 @@ test('Громкость: один источник звука и переклю
             return {connect:n=>outputs.add(n),disconnect:n=>outputs.delete(n)};
         }
         createDynamicsCompressor(){
-            return {threshold:{},knee:{},ratio:{},attack:{},release:{},connect(){}};
+            return {threshold:{},knee:{},ratio:{},attack:{},release:{},connect(n){this.next=n;}};
         }
+        createGain(){ return {gain:{value:1},connect(n){this.next=n;}}; }
     };
     w.eval(read('modules/audio/audio-skip.js'));
     w.AgAudioSkip.balance(v,false);
@@ -56,7 +57,20 @@ test('Громкость: один источник звука и переклю
     w.AgAudioSkip.balance(v,true);
     w.AgAudioSkip.balance(v,true);
     assert.equal(outputs.size,1);
-    assert.equal([...outputs][0].ratio.value,4);
+    // Chrome отдаёт в граф звук, уже уменьшенный ползунком. До сжатия возвращаем полный уровень,
+    // после сжатия снова ставим громкость зрителя, иначе на тихом звуке выравнивание только усиливает
+    const before = [...outputs][0], comp = before.next, after = comp.next;
+    assert.equal(comp.ratio.value,4);
+    assert.equal(after.next,'direct');
+    for (const volume of [0.1,0.5,1]) {
+        v.volume = volume;
+        v.dispatchEvent(new w.Event('volumechange'));
+        assert.ok(Math.abs(before.gain.value*volume-1)<1e-9);
+        assert.equal(after.gain.value,volume);
+    }
+    v.volume = 0;
+    v.dispatchEvent(new w.Event('volumechange'));
+    assert.ok(Number.isFinite(before.gain.value));
     w.AgAudioSkip.balance(v,false);
     assert.deepEqual([...outputs],['direct']);
     assert.equal(created,1);

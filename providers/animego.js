@@ -182,14 +182,15 @@
         selectPreferredPlayer() { return true; }
 
         // Временная замена не должна менять предпочтение зрителя.
-        recoveryTarget() {
+        async recoveryTarget(tried) {
             const key = items(VOICES).find(isActive)?.dataset.translation;
             if (!key) return null;
             const matches = items(PLAYERS).filter(el => el.dataset.ptranslation === key);
-            const current = matches.find(isActive);
-            if (!current?.dataset.providerSlug) return null;
-            return matches.find(el => el.dataset.providerSlug && el.dataset.providerSlug !== current.dataset.providerSlug &&
-                !el.matches('.player-error,[disabled],[aria-disabled="true"]')) || null;
+            const current = matches.find(isActive)?.dataset.providerSlug;
+            if (!current) return null;
+            const next = matches.find(el => el.dataset.providerSlug && el.dataset.providerSlug !== current &&
+                !tried.has(el.dataset.providerSlug) && !el.matches('.player-error,[disabled],[aria-disabled="true"]'));
+            return next ? { current, name: next.dataset.providerSlug, open: () => next.click() } : null;
         }
 
         async getShellSite() {

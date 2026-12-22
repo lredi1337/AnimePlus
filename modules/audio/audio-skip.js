@@ -128,21 +128,32 @@
         if (route.enabled === enabled) return;
         const {ctx,source} = route;
         if (enabled) {
-            if (!route.compressor) {
+            if (!route.input) {
                 const comp = ctx.createDynamicsCompressor();
                 comp.threshold.value = -22;
                 comp.knee.value = 14;
                 comp.ratio.value = 4;
                 comp.attack.value = 0.008;
                 comp.release.value = 0.32;
-                comp.connect(ctx.destination);
-                route.compressor = comp;
+                // Звук приходит уже уменьшенным ползунком: на тихой громкости порог не срабатывал бы и функция только
+                // усиливала. До сжатия возвращаем полный уровень, после сжатия снова ставим громкость зрителя
+                const before = ctx.createGain(), after = ctx.createGain();
+                const level = () => {
+                    before.gain.value = 1 / Math.max(video.volume,0.01);
+                    after.gain.value = video.volume;
+                };
+                level();
+                video.addEventListener('volumechange',level);
+                before.connect(comp);
+                comp.connect(after);
+                after.connect(ctx.destination);
+                route.input = before;
             }
-            source.connect(route.compressor);
+            source.connect(route.input);
             source.disconnect(ctx.destination);
         } else {
             source.connect(ctx.destination);
-            source.disconnect(route.compressor);
+            source.disconnect(route.input);
         }
         route.enabled = enabled;
     }

@@ -17,8 +17,11 @@
         if (/^(?:aniliberty|анилиберти)(?:tv|online)?$/.test(name)) return 'aniliberty';
         return name;
     }
-    async function json(url) {
-        const response = await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(9000)});
+    // В списке озвучек зрителя есть не только студии, но и виды перевода: «Дубляж» и «Subtitles»
+    const kindOf = raw => /^\s*субтитры/iu.test(raw) ? 'subs' : /^\s*дубляж|дублированн/iu.test(raw) ? 'dub' : '';
+    const wantedKind = voice => ({subtitles:'subs',субтитры:'subs',дубляж:'dub',дублированная:'dub'})[normalize(voice)];
+    async function json(url,wait = 9000) {
+        const response = await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(wait)});
         if (!response.ok) throw new Error('HTTP error');
         return (await response.json()).response;
     }
@@ -31,11 +34,11 @@
             const hit = items.find(item => String(item?.remote_ids?.shikimori_id) === id);
             if (!hit?.anime_url) continue;
             const slug = encodeURIComponent(hit.anime_url);
-            const anime = await json(site.home + '/api/anime/' + slug + '?need_videos=true');
+            const anime = await json(site.home + '/api/anime/' + slug + '?need_videos=true',25000); // у «Ван-Писа» ответ почти 5 МБ
             if (String(anime?.remote_ids?.shikimori_id) !== id || !Array.isArray(anime.videos)) throw new Error('Invalid title');
             return {
                 url:site.home + '/catalog/item/' + slug,
-                videos:anime.videos.map(v => [Number(v?.number), studioLabel(v?.data?.dubbing)])
+                videos:anime.videos.map(v => [Number(v?.number), studioLabel(v?.data?.dubbing), kindOf(v?.data?.dubbing || '')])
             };
         }
         return null;
@@ -58,8 +61,9 @@
             const episode = data.videos.filter(([n]) => n === Number(entry.ep));
             if (episode.length && !episode.some(([,name]) => name)) return {state:'unknown'};
             const available = [...new Set(episode.map(([,name])=>name).filter(Boolean))];
-            const target = studio(voice);
-            return {state:target && available.some(name => studio(name) === target) ? 'ready' : 'unlisted',
+            const target = studio(voice), kind = wantedKind(voice);
+            const found = episode.some(([,name,type]) => (kind && type === kind) || (target && studio(name) === target));
+            return {state:found ? 'ready' : 'unlisted',
                 url:data.url,available};
         } catch {
             cache.delete(key);

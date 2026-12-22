@@ -51,14 +51,14 @@ test('Просмотр: поиск, независимые переключат�
     id('evenSound').click();
     await tick();
     assert.equal(store.ag_settings.evenSound,true);
-    assert.equal(id('autoRecover').checked,false);
+    assert.equal(id('autoRecover').checked,true);
     id('autoSkipEd').click();
     await tick();
     assert.equal(store.ag_settings.autoSkip,true);
     assert.equal(store.ag_settings.autoSkipOp,false);
-    changeFromOutside({autoRecover:true});
+    changeFromOutside({autoRecover:false});
     await tick();
-    assert.equal(id('autoRecover').checked,true);
+    assert.equal(id('autoRecover').checked,false);
 });
 
 // В jsdom нет раскладки: строка высотой 36 px, шаг 40 px, место строки — её место в списке

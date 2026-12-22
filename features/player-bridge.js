@@ -129,6 +129,7 @@
         // Старый плеер при смене плеера сразу замолкает, чтобы не играть параллельно. При смене озвучки его кадр сайт заменит сам
         let lastPlayed = null;
         let lastRecovery = -Infinity;
+        let recovered = { place: '', tried: new Set() };
         let handoff = null;
         // Кадр, который последним показывал видео: ему уходят клавиши, нажатые на странице
         let keyTarget = null;
@@ -151,6 +152,8 @@
             }, HANDOFF_UNCLAIMED_MS);
         };
         const startHandoff = () => {
+            // Плеер уже меняют: опоздавшая жалоба старого кадра не должна сменить его ещё раз
+            lastRecovery = Date.now();
             rememberHandoff();
             broadcast({ type: 'AG_PAUSE' });
             resumeIfUnclaimed(handoff);
@@ -555,8 +558,7 @@
                     keyTarget = e.source;
                     if (data.isEnded) lastPlayed = null;
                     else if (data.duration >= MIN_EPISODE_SEC) {
-                        const episode = data.episode ?? (provider.recoveryTarget && provider.getEpisode());
-                        lastPlayed = { episode, time: data.currentTime, volume: data.volume, at: Date.now() };
+                        lastPlayed = { episode: data.episode ?? null, page: provider.getEpisode(data.episode), time: data.currentTime, volume: data.volume, at: Date.now() };
                     }
                     break;
                 case 'AG_PLAYER_NOW':
@@ -570,18 +572,27 @@
                     }
                     break;
                 case 'AG_STALL': {
-                    if (!settings.autoRecover || !provider.recoveryTarget || document.hidden || keyTarget !== e.source ||
-                        !lastPlayed?.episode || !Number.isFinite(data.time) ||
-                        Math.abs(lastPlayed.time - data.time) > 5 || Date.now()-lastPlayed.at > 45000 ||
-                        Date.now()-lastRecovery < 120000 || !navigator.onLine ||
-                        (data.episode != null && String(data.episode) !== String(lastPlayed.episode)) ||
-                        String(provider.getEpisode()) !== String(lastPlayed.episode)) break;
-                    const next = provider.recoveryTarget();
-                    if (!next) break;
+                    if (!settings.autoRecover || document.hidden || keyTarget !== e.source ||
+                        !lastPlayed || !Number.isFinite(data.time) ||
+                        Date.now()-lastPlayed.at > 5*60000 ||
+                        Date.now()-lastRecovery < 120000 || !navigator.onLine) break;
+                    // Зависла та же серия, что шла: ни плеер, ни страница с тех пор её не меняли.
+                    // Сами номера сравнивать нельзя: Kodik, открытый сайтом сразу на третьей серии, называет её первой
+                    const page = provider.getEpisode();
+                    if (page !== lastPlayed.page || (data.episode != null && lastPlayed.episode != null &&
+                        String(data.episode) !== String(lastPlayed.episode))) break;
                     lastRecovery = Date.now();
-                    lastPlayed.time = data.time;
+                    // Каждый плеер пробуем на серии один раз: если зависли все, дело в сети
+                    const place = location.pathname + '#' + page;
+                    if (recovered.place !== place) recovered = { place, tried: new Set() };
+                    const next = await provider.recoveryTarget(recovered.tried);
+                    if (!next || !lastPlayed || keyTarget !== e.source) break;
+                    recovered.tried.add(next.current).add(next.name);
                     startHandoff();
-                    next.click();
+                    // Место точное: видео стоит, прибавлять время с последнего сообщения не нужно
+                    handoff.time = data.time;
+                    if (provider.pageEpisodes()) handoff.episode = String(page);
+                    next.open();
                     break;
                 }
                 case 'AG_SHELL_PICK':

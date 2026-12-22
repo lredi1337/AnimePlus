@@ -90,9 +90,10 @@
                 const id = Number(item?.animeId);
                 if (lib.valid(id)) state.items.set(id,item);
             }
-            if (page.more && before === state.items.size) throw new Error('Shikimori повторил предыдущую страницу.');
+            const repeated = page.more && before === state.items.size;
+            if (repeated && state.withTitles) throw new Error('Shikimori повторил предыдущую страницу.');
             state.fromCache ||= page.fromCache;
-            state.done = !page.more;
+            state.done = !page.more || repeated;
             state.page++;
         }
         const ids = [];

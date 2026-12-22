@@ -76,7 +76,7 @@ function mount(extra = {}) {
     return { w, shell, sh, calls };
 }
 
-test('Буферизация: пропускает паузу и перемотку, через 20 секунд один запрос',t=>{
+test('Буферизация: пропускает паузу, перемотка в незагруженное место тоже считается зависанием',t=>{
     const {w,shell,calls} = mount({autoRecover:true,testClock:true});
     t.after(()=>{shell.destroy();w.close();});
     const v = w.document.querySelector('video');
@@ -92,15 +92,77 @@ test('Буферизация: пропускает паузу и перемот�
     }
     advance(30);
     v.paused=false;
+    // Зритель водит по шкале: место меняется, отсчёт начинается заново
     v.seeking=true;
-    advance(30);
-    v.seeking=false;
-    advance(15);
+    for (let i=0;i<30;i++) { v.currentTime += 1; advance(1); }
     v.currentTime = 102;
     advance(20);
     assert.equal(calls.length,0);
+    // Перемотка в незагруженное место не закончилась: поток встал
     advance(35);
     assert.deepEqual(calls,[['stalled',102]]);
+});
+
+// CVH и Alloha через несколько секунд зависания сами сбрасывают видео и встают на паузу, Kodik сбрасывает при ошибке сервера
+function playing(t) {
+    const m = mount({autoRecover:true,testClock:true});
+    t.after(()=>{m.shell.destroy();m.w.close();});
+    const v = m.w.document.querySelector('video');
+    let now = 0;
+    m.w.performance.now = ()=>now;
+    for (const [k,value] of Object.entries({paused:false,readyState:4,duration:1400,currentSrc:'blob:1'})) Object.defineProperty(v,k,{value,writable:true});
+    const advance = (seconds,rate=0)=>{ for (let i=0;i<seconds;i++) { now += 1000; if (rate) v.currentTime += rate; m.w.syncPlayback(); } };
+    v.currentTime = 500;
+    advance(5,1);
+    return {...m,v,advance};
+}
+
+test('Зависание: плеер сам сбросил видео — замена всё равно нужна, место прежнее',t=>{
+    const {v,calls,advance} = playing(t);
+    Object.assign(v,{readyState:1});
+    advance(5);
+    Object.assign(v,{readyState:0,duration:NaN,paused:true,currentSrc:''});
+    v.currentTime = 0;
+    advance(60);
+    assert.deepEqual(calls,[['stalled',505]]);
+});
+
+test('Зависание: пауза зрителя, другая серия и конец серии заменой не считаются',t=>{
+    // Пауза, когда видео загружено
+    let p = playing(t);
+    p.v.paused = true;
+    p.advance(60);
+    assert.deepEqual(p.calls,[]);
+    // Пауза зрителя, пока видео грузится
+    p = playing(t);
+    p.v.readyState = 1;
+    p.advance(3);
+    p.w.document.dispatchEvent(new p.w.Event('pointerdown'));
+    p.v.paused = true;
+    p.advance(60);
+    assert.deepEqual(p.calls,[]);
+    // Зритель открыл другую серию, она долго грузится
+    p = playing(t);
+    const select = p.w.document.querySelector('.serial-series-box select');
+    select.selectedIndex = 2;
+    Object.assign(p.v,{readyState:0,duration:NaN,paused:true,currentSrc:''});
+    p.advance(60);
+    assert.deepEqual(p.calls,[]);
+    // Серия кончилась
+    p = playing(t);
+    p.v.currentTime = 1395;
+    p.advance(2,1);
+    Object.assign(p.v,{readyState:1,paused:true});
+    p.advance(60);
+    assert.deepEqual(p.calls,[]);
+});
+
+test('Зависание: забытая открытой панель замене не мешает',t=>{
+    const {v,sh,calls,advance} = playing(t);
+    sh.querySelector('[data-act="episodes"]').click();
+    v.readyState = 1;
+    advance(60);
+    assert.equal(calls.length,1);
 });
 
 test('оболочка подключается, скрывает родной интерфейс и показывает название, сезон, серию и озвучку', () => {

@@ -723,7 +723,8 @@ async function shikiImportPage({owner, status, importPage, withTitles}) {
         year:Number(String(r.anime?.aired_on || '').slice(0,4)) || null,
         poster:absoluteShikiUrl(r.anime?.image?.original || r.anime?.image?.preview)
     }));
-    return {success:true,userId:owner,items,more:rows.length >= limit};
+    // Список с названиями отдаёт на одну запись больше лимита. Запасной запрос страниц не знает: весь список приходит сразу
+    return {success:true,userId:owner,items,more:withTitles ? rows.length >= limit : rows.length === limit};
 }
 
 async function shikiImportTitles({owner, ids}) {

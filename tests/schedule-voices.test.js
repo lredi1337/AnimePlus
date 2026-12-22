@@ -56,3 +56,34 @@ test('Озвучка: реальный формат YummyAnime, псевдони
     await check(entry,'AniLibria',true);
     assert.equal(calls.length,4);
 });
+
+test('Озвучка: «Дубляж» и «Subtitles» из списка по умолчанию находят любой дубляж и любые субтитры',async t=>{
+    // Подписи из ответов YummyAnime 22.12.2026
+    const video=(number,dubbing)=>({number,data:{dubbing}});
+    const {check}=fixture(t,{remote_ids:{shikimori_id:1},videos:[
+        video(1,'Дубляж StudioBand'),video(1,'Субтитры Crunchyroll'),
+        video(2,'Озвучка Дублированная'),video(2,'Субтитры'),
+        video(3,'Озвучка ТО Дубляжная'),video(3,'Озвучка AniLibria')]});
+    const state=async (ep,voice)=>(await check({id:1,ep,name:'Series'},voice)).state;
+    assert.equal(await state(1,'Дубляж'),'ready');
+    assert.equal(await state(1,'Subtitles'),'ready');
+    assert.equal(await state(1,'Studio Band'),'ready');
+    assert.equal(await state(2,'Дубляж'),'ready');
+    assert.equal(await state(2,'Субтитры'),'ready');
+    assert.equal(await state(3,'Дубляж'),'unlisted');
+    assert.equal(await state(3,'Subtitles'),'unlisted');
+});
+
+test('Озвучка: на список серий даём больше времени, чем на поиск',async t=>{
+    // «Ван-Пис»: 8794 ролика, 4,9 МБ, на обычном интернете 4-5 с
+    const {window:w}=makeContentWindow('<div></div>','https://ext.test/schedule/schedule.html');
+    t.after(()=>w.close());
+    w.chrome.storage.local.get=async()=>({});
+    const waits=[];
+    w.AbortSignal.timeout=ms=>{waits.push(ms);return new w.AbortController().signal;};
+    w.fetch=async url=>({ok:true,json:async()=>({response:url.includes('/api/search')?
+        [{anime_url:'one',remote_ids:{shikimori_id:21}}]:{remote_ids:{shikimori_id:21},videos:[]}})});
+    w.eval(read('schedule/voices.js'));
+    await w.AgScheduleVoices.check({id:21,ep:1180,name:'One Piece'},'AniLibria');
+    assert.deepEqual(waits,[9000,25000]);
+});

@@ -304,6 +304,14 @@ test('Import: inline anime, numeric string IDs and HTTP error reporting',async (
     assert.equal((await ctx.shikiImportPage({...args,importPage:2})).http,403);
 });
 
+test('Import: запасной запрос отдаёт весь список сразу и страниц не знает',async ()=>{
+    // Ответ shikimori.io 22.12.2026: 475 записей и на первой странице, и на второй, хотя limit=300
+    const {ctx}=loadBg({route:()=>json(Array.from({length:475},(_,i)=>({target_id:i+1,status:'completed'})))});
+    const page=await ctx.shikiImportPage({owner:1,status:'completed',importPage:1});
+    assert.equal(page.items.length,475);
+    assert.equal(page.more,false);
+});
+
 test('Formats: only requested IDs and kinds returned, large batches rejected',async ()=>{
     const {ctx,log}=loadBg({route:()=>json([{id:11,kind:'movie',name:'Title'},{id:22,kind:'special'}])});
     const result=await ctx.libraryFormats({ids:[11]});

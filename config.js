@@ -8,7 +8,7 @@
         global_enabled: true,
         // Включение по сайтам: { [siteId]: false } выключает расширение на сайте (см. modules/shared/sites.js)
         sites_enabled: {},
-        autoRecover: false, evenSound: false,
+        autoRecover: true, evenSound: false,
         autoNext: true, autoSkip: true, autoPlay: true, audioSkip: true,
         showDBL: true,
         // Визуал расширения: стиль и тема страниц расширения (modules/shared/look.js, looks.css); 'auto' — родная тема стиля

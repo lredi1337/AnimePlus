@@ -238,6 +238,28 @@
             return names.size ? voices.filter(v => names.has(v.title)) : voices;
         }
 
+        // Временная замена не должна менять предпочтение зрителя: до ухода со страницы держим её, в хранилище не пишем
+        async recoveryTarget(tried) {
+            const players = await readSelect('Плеер');
+            const current = players?.find(p => p.selected)?.title;
+            if (!current) return null;
+            const next = players.find(p => p.title !== current && !tried.has(p.title));
+            if (!next) return null;
+            const episode = String(this.getEpisode());
+            const open = async () => {
+                this.playerPicked = true;
+                if (!await chooseSelect('Плеер', option => option.title === next.title)) return;
+                // Сайт может открыть с новым плеером первую серию
+                for (let i = 0; i < 10; i++) {
+                    await sleep(100);
+                    if (String(this.getEpisode()) === episode) continue;
+                    findEpisodeButtons().find(b => b.textContent.trim() === episode)?.click();
+                    return;
+                }
+            };
+            return { current, name: next.title, open };
+        }
+
         async shellPick(kind, index) {
             if (kind === 'episodes') {
                 const el = findEpisodeButtons()[index];

@@ -15,6 +15,14 @@
             $('popupApp').scrollTop = 0;
         };
     }
+    // На низком экране Chrome даёт окну меньше высоты, чем нужно. Без подгонки прокручивается вся страница
+    // вместе с шапкой и меню. Сразу после открытия окно ещё растёт, поэтому совсем маленькую высоту пропускаем
+    const FULL_HEIGHT = 576, MIN_HEIGHT = 300;
+    window.agFitPopup = () => {
+        const low = window.innerHeight >= MIN_HEIGHT && window.innerHeight < FULL_HEIGHT;
+        $('popupApp').style.height = low ? window.innerHeight + 'px' : '';
+    };
+    if (window.parent === window) setTimeout(window.agFitPopup,400);
     $('help17').addEventListener('keydown',event=>{
         if (event.key !== 'Escape' || !$('help17').open) return;
         event.preventDefault();
@@ -30,7 +38,7 @@
     const message = text => { $('message17').textContent = text; };
     const name = t => t.russian || t.name;
     const safe = url => /^https:\/\//i.test(url) && AgSites.byUrl(url);
-    const format = n => Math.floor(n / 60).toString().padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+    const format = n => Math.floor(n / 60).toString().padStart(2, '0') + ':' + String(Math.floor(n % 60)).padStart(2, '0');
     const actions = {
         Schedule:['Расписание','calendar'],Clips:['Мои клипы','clips'],Music:['Музыка','music'],
         Pick:['Подбор','compass'],Random:['Случайное','dice'],Top:['Топ аниме','trophy']

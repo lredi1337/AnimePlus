@@ -10,6 +10,8 @@
 #local17 small {opacity:.78;font-size:11px}
 /* Высота одна на все разделы: нижнее меню не прыгает при переключении */
 #popupApp:not(.ext-off) {height:576px}
+/* Подгонка под низкий экран (agFitPopup) не растягивает выключенное окно */
+#popupApp.ext-off {height:auto !important}
 #extBody {overflow-y:auto;scrollbar-width:thin}
 .vpage {flex:1 0 auto;min-width:0;padding-bottom:12px}
 .vpage h2 {font-size:24px;letter-spacing:-.7px;margin:8px 14px 14px}

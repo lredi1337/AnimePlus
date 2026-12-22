@@ -133,7 +133,7 @@ test('Попап адресует создание клипа тому же пл
     w.chrome.runtime={};
     w.chrome.tabs={sendMessage:(id,msg,cb)=>{
         calls.push([id,msg.cmd,msg.key]);
-        cb(msg.cmd==='info'?{key:'frame',time:73,duration:1400,title:'Anime'}:{ok:false});
+        cb(msg.cmd==='info'?{key:'frame',time:73.438085,duration:1400.085000000000036,title:'Anime'}:{ok:false});
     }};
     w.agPopupPlayer({id:7,url:'https://animego.me/'});
     assert.equal(el('liveCard').hidden,false);
@@ -141,4 +141,19 @@ test('Попап адресует создание клипа тому же пл
     assert.equal(el('recent17').querySelectorAll('.recent-row').length,1);
     el('makeClip').click();
     assert.deepEqual(calls[1],[7,'clip','frame']);
+});
+
+test('Окно на низком экране ужимается, чтобы шапка и меню остались на месте',async t=>{
+    const {el,w}=await setup(t,{});
+    const app=el('popupApp');
+    w.innerHeight=510;
+    w.agFitPopup();
+    assert.equal(app.style.height,'510px');
+    // Окно ещё растёт после открытия: такую высоту не запоминаем
+    w.innerHeight=120;
+    w.agFitPopup();
+    assert.equal(app.style.height,'');
+    w.innerHeight=600;
+    w.agFitPopup();
+    assert.equal(app.style.height,'');
 });

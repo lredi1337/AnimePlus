@@ -303,6 +303,19 @@ test('Import: first page fallback, HTTP diagnostics and resume',async t=>{
     assert.deepEqual(calls,[true,false,false]);
 });
 
+test('Import: повтор страницы запасным запросом — конец списка, а не ошибка',async t=>{
+    const {w,$}=await setup(t,{},'#library');
+    w.chrome.runtime.sendMessage=async m=>{
+        if(m.action==='shiki_get_status') return {isLoggedIn:true,user:{id:5}};
+        if(m.withTitles) return {success:false,http:500};
+        // Ровно 300 тайтлов: по длине ответа не понять, что это уже всё
+        return {success:true,userId:5,items:Array.from({length:300},(_,i)=>({animeId:i+1,name:'T'+i})),more:true};
+    };
+    $('#importToggle').click();
+    await $('#checkList').onclick();
+    assert.equal($('#importRows').childElementCount,300);
+});
+
 test('Library: removing titles keeps expanded results, filter and position across storage notifications',async t=>{
     const records={};
     for(let id=900001;id<=900050;id++) records[id]={id,ru:'Сериал '+id,status:'completed',updatedAt:id};

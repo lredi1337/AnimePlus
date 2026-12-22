@@ -25,6 +25,10 @@
     const QUALITY_MENU_MS = 250;
     // Плеер показывает ошибку и когда видео идёт. Настоящая ошибка: видео стоит столько времени
     const FAULT_CONFIRM_MS = 3000;
+    // Серия стоит дольше этого не по воле зрителя: плеер завис
+    const STALL_MS = 20000;
+    const VIEWER_INPUT_MS = 1500;
+    const PANEL_CHOICE_MS = 15000;
 
     // ---------- Чистые функции ----------
 
@@ -659,6 +663,7 @@
         const startNative = () => player.start(player.video());
 
         const toggle = () => {
+            onInput();
             if (mode === 'start') return startNative();
             if (!video) return;
             if (video.paused) video.play().catch(() => {}); else video.pause();
@@ -909,7 +914,6 @@
             return true;
         }
 
-        let sample = null;
         let editor = null;
         function startClip(failed) {
             editor = root.AgClip.open(video,options.clipContext,ok=>{
@@ -936,22 +940,44 @@
             }
         }
         root.chrome?.runtime?.onMessage?.addListener(popupCommand);
-        function monitor(v, active) {
-            if (!active || !settings().autoRecover || !options.stalled || document.hidden ||
-                !navigator.onLine || v.paused || v.ended || v.seeking || v.error || v.playbackRate <= 0 ||
-                !(Number.isFinite(v.duration) && v.duration >= 60 && v.currentTime >= 5 && v.duration-v.currentTime > 10)) {
-                sample = null;
+        // Зависший плеер. Одни плееры терпеливо ждут данных, другие через несколько секунд сами сбрасывают видео и встают
+        // на паузу. Поэтому следим не за буфером, а за серией: она шла и остановилась не по воле зрителя
+        let run = null;
+        let inputAt = -Infinity;
+        const onInput = () => { inputAt = performance.now(); };
+        document.addEventListener('pointerdown', onInput, true);
+        document.addEventListener('keydown', onInput, true);
+        function monitor(v, busy) {
+            if (!settings().autoRecover || !options.stalled || (options.isShown && !options.isShown())) {
+                run = null;
                 return;
             }
             const now = performance.now();
-            if (sample?.video !== v || sample.src !== v.currentSrc || Math.abs(sample.time-v.currentTime) > 0.05 ||
-                now-sample.tick > 3000 || v.readyState >= 3) {
-                sample = {video:v,src:v.currentSrc,time:v.currentTime,start:now};
+            const loaded = !!v && Number.isFinite(v.duration) && v.duration >= 60;
+            if (loaded && !busy && !v.paused && !v.ended && v.playbackRate > 0) {
+                const flows = v.readyState >= 3;
+                const moved = !!run && run.video === v && run.src === v.currentSrc && Math.abs(run.time - v.currentTime) > 0.05;
+                if (flows || moved || !run) {
+                    run = v.currentTime >= 5 && v.duration - v.currentTime > 10
+                        ? { video: v, src: v.currentSrc, time: v.currentTime, at: now, tick: now, key: headKey } : null;
+                    return;
+                }
             }
-            sample.tick = now;
-            if (!sample.sent && now-sample.start >= 20000) {
-                sample.sent = true;
-                options.stalled(v.currentTime);
+            if (!run) return;
+            const pausedNow = !!v && v.paused && !run.paused;
+            run.paused = !!v && v.paused;
+            // Зритель поставил паузу, серия кончилась или открыли другую
+            if ((v && v.ended) || (run.key && headKey && headKey !== run.key) ||
+                (v && v.paused && v.readyState >= 3) || (pausedNow && now - inputAt < VIEWER_INPUT_MS)) {
+                run = null;
+                return;
+            }
+            // Реклама, выбор в панели, скрытая вкладка, сон компьютера: это время не считаем
+            if (busy || document.hidden || !navigator.onLine || now - run.tick > 3000 || (openPanel && now - inputAt < PANEL_CHOICE_MS)) run.at = now;
+            run.tick = now;
+            if (!run.sent && now - run.at >= STALL_MS) {
+                run.sent = true;
+                options.stalled(run.time);
             }
         }
 
@@ -987,8 +1013,7 @@
             // Только после запуска: до него идёт реклама, и родное меню трогать незачем
             const watching = !!v && mode === 'play' && ad === 'none' && !gate && !autoStarting && !guideOpen;
             if (editor && (adPlaying || editor.video !== v || editor.src !== v.currentSrc)) editor.cancel(false);
-            monitor(v, !!v && (mode === 'play' || mode === 'loading') && ad === 'none' &&
-                !autoStarting && !guideOpen && !editor && !openPanel);
+            monitor(v, ad !== 'none' || !!gate || autoStarting || guideOpen || !!editor);
             if (v) root.AgAudioSkip?.balance?.(v, watching && settings().evenSound === true);
             if (mode === 'play' && player.refreshQuality) player.refreshQuality(v);
             if (guideOpen) wake();
@@ -1188,6 +1213,8 @@
             editor?.cancel(false);
             if (video) root.AgAudioSkip?.balance?.(video,false);
             clearInterval(syncTimer);
+            document.removeEventListener('pointerdown', onInput, true);
+            document.removeEventListener('keydown', onInput, true);
             document.removeEventListener('ag-player-lists', onPlayerLists);
             document.removeEventListener('mousemove', wake);
             document.removeEventListener('keydown', onKey, true);

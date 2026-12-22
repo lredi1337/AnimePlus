@@ -618,7 +618,7 @@ async function follow(opts) {
     try {
         const extId = await b.loadExtension(dir);
         const worker = await b.serviceWorker(extId);
-        const startSettings = { audioDebug: true, ...(opts.speed ? { playbackRate: opts.speed } : {}) };
+        const startSettings = { audioDebug: true, evenSound: !!process.env.STAND_EVEN, ...(opts.speed ? { playbackRate: opts.speed } : {}) };
         await b.ev(worker, `chrome.storage.local.set({ ag_guide: { tourDone: true, tipsDone: true, switchTipDone: true, questHidden: true }, ag_settings: ${JSON.stringify(startSettings)} })`);
         const page = await openTitle(b, opts.url || 'https://jut-su.net/67-magicheskaja-bitva-r1.html');
         let frame = null;
