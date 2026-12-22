@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime+ Home</title>
+<link rel="icon" href="../icons/icon48.png">
+<link rel="stylesheet" href="../modules/shared/tokens.css">
+<link rel="stylesheet" href="../modules/shared/looks.css">
+<link rel="stylesheet" href="../modules/looks/fonts.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="../modules/shared/clip-beta.css">
+<link rel="stylesheet" href="../modules/looks/home.css">
+<script src="../modules/shared/look.js"></script>
+<script defer src="../modules/shared/sites.js"></script>
+<script defer src="../modules/shared/guide-fox.js"></script>
+<script defer src="../modules/shared/ui-kit.js"></script>
+<script defer src="../modules/shared/pick-core.js"></script>
+<script defer src="../modules/shared/library.js"></script>
+<script defer src="../modules/shared/shot-viewer.js"></script>
+<script defer src="../config.js"></script>
+<script defer src="../modules/shared/guide.js"></script>
+<script defer src="../modules/shared/music-link.js"></script>
+<script defer src="hub.js"></script>
+<script defer src="home.js"></script>
+<script defer src="import.js"></script>
+</head>
+<body>
+<header>
+<a class="brand" href="home.html"><img src="../icons/icon48.png" alt=""><span>Anime<b>+</b></span> Home</a>
+<label><i data-icon="search"></i><input type="search" placeholder="Найти аниме" aria-label="Поиск по каталогу" maxlength="120" autocomplete="off"></label>
+<a id="shelf" href="#library"><i data-icon="list"></i>Библиотека</a>
+<a class="settings" href="../options/options.html" aria-label="Настройки" title="Настройки" data-icon="gear"></a>
+</header>
+<div class="hub-bar" role="group" aria-label="Управление Anime+">
+<button data-hub="sites"><i data-icon="tv"></i>Сайты</button>
+<button data-hub="shiki"><i data-icon="list"></i>Shikimori</button>
+<button data-hub="voices"><i data-icon="mic"></i>Озвучки<span id="voiceCount" hidden></span></button>
+<button data-hub="help">Помощь и отзывы</button>
+<button role="switch" id="homeToggle" aria-label="Включить Anime+" aria-checked="true" disabled><span>Anime+</span><i></i></button>
+</div>
+<p id="hubNotice" role="status"></p>
+<main>
+<section id="library" hidden>
+<a class="back" href="#">← На главную</a>
+<div class="shelf-heading"><h1>Моя библиотека</h1><button id="importToggle" aria-controls="importPanel" aria-expanded="false">Импорт из Shikimori</button></div>
+<section id="importPanel" hidden aria-label="Импорт из Shikimori">
+<p>Выберите список для копирования на это устройство. Ваши записи в Shikimori останутся без изменений.</p>
+<div class="import-actions">
+<select id="importStatus" aria-label="Список Shikimori"></select>
+<button id="checkList">Сравнить списки</button>
+</div>
+<div id="importNote" role="status"></div>
+<div id="importTools" hidden>
+<button id="onlyNew">Выбрать только новые</button>
+<button id="selectNone">Снять выделение</button>
+<button id="showConflicts" aria-pressed="false">Только расхождения</button>
+</div>
+<div id="importRows"></div>
+<button id="applyList" hidden>Сохранить выбранные</button>
+</section>
+<div id="filters" role="group" aria-label="Списки"></div>
+<div id="formats" role="group" aria-label="Формат аниме"></div>
+<div id="formatTools" hidden>
+<button id="getFormats" title="Запросить в Shikimori форматы тайтлов, которых нет в каталоге">Уточнить форматы</button>
+<small id="formatNote" role="status"></small>
+</div>
+</section>
+<section id="start">
+<div class="hero">
+<div class="copy"><strong id="eyebrow"></strong><h1></h1><p id="meta"></p><div class="watch-actions"><a class="cta" id="action"></a><button id="lastLibrary" hidden></button></div></div>
+<div id="art"></div>
+</div>
+<nav aria-label="Обзор">
+<a href="../schedule/schedule.html?pick=1"><i data-icon="calendar"></i>Расписание</a>
+<a href="../pick/pick.html"><i data-icon="compass"></i>Подбор по вкусу</a>
+<a href="../random/random.html"><i data-icon="dice"></i>Случайное аниме</a>
+<a href="../top/top.html?pick=1"><i data-icon="trophy"></i>Топ аниме</a>
+<a href="../moments/index.html" id="homeClips" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно."><i data-icon="clips"></i>Мои клипы<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small></a>
+<a href="../home/home.html?music=1" data-hub="music"><i data-icon="music"></i>Музыка из серии</a>
+</nav>
+<section id="recent" hidden><h2>Недавно смотрели</h2><div class="grid" id="historyGrid"></div>
+<button class="history-library" id="historyMore" aria-controls="historyGrid" aria-expanded="false" hidden>Вся история</button></section>
+<section id="personal" hidden>
+<div class="shelf-heading"><h2>Для вас</h2><button id="restore" hidden>Вернуть скрытые</button></div>
+<div class="personal-controls">
+<select id="basedOn" aria-label="На чём основаны рекомендации">
+<option value="all">По вашим вкусам</option><option value="favorite">По избранному</option><option value="history">По недавним просмотрам</option>
+</select>
+<select id="pickKind" aria-label="Формат рекомендаций">
+<option value="">Все форматы</option><option value="tv">Сериалы</option><option value="movie">Фильмы</option><option value="ova">OVA</option><option value="ona">ONA</option>
+</select>
+<button id="nextPicks" hidden>Другие варианты</button>
+</div>
+<div class="grid"></div><div id="personalNote" role="status"></div>
+</section>
+</section>
+<section>
+<div class="results-head">
+<h2 id="title" aria-live="polite">Популярное</h2>
+<button id="clearFilters" hidden>Сбросить фильтры</button>
+<select id="sortShelf" aria-label="Сортировка библиотеки" hidden>
+<option value="recent">Сначала изменённые</option>
+<option value="name">По названию</option>
+<option value="year">По году выхода ↓</option>
+<option value="favorite">Сначала избранное</option>
+</select>
+</div>
+<div id="catalog" class="grid"></div>
+<div class="paging"><small id="shownCount" role="status"></small><button id="more" hidden>Показать ещё</button><button id="toTop" hidden>Наверх ↑</button></div>
+</section>
+</main>
+<dialog aria-labelledby="name">
+<div id="titleBody">
+<form method="dialog"><button aria-label="Закрыть">×</button></form>
+<div class="details"><div id="artwork" class="cover"></div><div class="heading">
+<div id="release"></div>
+<h2 id="name"></h2><div id="original"></div><div id="facts"></div><div id="genres"></div></div>
+<div id="controls">
+<button id="save">＋ В библиотеку</button>
+<select id="status" aria-label="Статус просмотра" hidden></select>
+<button id="favorite" aria-label="Избранное" title="Избранное" aria-pressed="false">♡</button>
+<button id="remove" hidden>Убрать</button>
+</div>
+</div>
+<div id="notice" role="status"></div>
+<a id="resume" target="_blank" rel="noopener" hidden></a>
+<div id="infoState" role="status" hidden></div>
+<section id="frames" hidden>
+<strong>Кадры</strong><span id="frameCount"></span>
+<div id="stills"></div>
+</section>
+<section id="synopsis" hidden>
+<strong>О тайтле</strong>
+<p id="description"></p>
+<button id="readMore" type="button" aria-controls="description" aria-expanded="false">Читать полностью</button>
+</section>
+<details id="franchise">
+<summary>Сезоны и фильмы <span></span></summary>
+<div id="partsNote" role="status"></div>
+<div id="parts"></div>
+</details>
+<strong>Где смотреть</strong><div id="sources" aria-live="polite"></div>
+</div>
+</dialog>
+<dialog id="hub" aria-labelledby="hubTitle">
+<div class="hub-head"><h2 id="hubTitle"></h2><button id="hubClose" aria-label="Закрыть раздел" data-icon="close"></button></div>
+<div id="hubBody"></div><p id="hubError" role="alert"></p>
+</dialog>
+</body></html>

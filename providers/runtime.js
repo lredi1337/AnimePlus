@@ -109,7 +109,7 @@
             if (request.type !== 'AG_GET_PAGE_INFO') return false;
             provider.getTitleInfo()
                 .then(info => sendResponse(info
-                    ? { title: info.title, origTitle: info.origTitle, episode: provider.getEpisode(), siteId: site.id }
+                    ? { title: info.title, origTitle: info.origTitle, episode: provider.getEpisode(request.episode), siteId: site.id }
                     : { title: null, origTitle: null, episode: '1', siteId: site.id }))
                 .catch(() => sendResponse({ title: null, origTitle: null, episode: '1', siteId: site.id }));
             return true;

@@ -51,7 +51,7 @@
          * by — кто отправил (кадр); remote — исполнит другая сторона, здесь только замок.
          * Возвращает null (команда отсечена), { edge: true } (дальше серий нет) или { to } (номер цели, null — номер неизвестен)
          */
-        function request({ dir, current, list, from, changedAt, source, by, remote } = {}) {
+        function request({ dir, current, list, from, changedAt, source, by, remote, target } = {}) {
             expire();
             const t = now();
             const src = sourceOf(source);
@@ -71,7 +71,11 @@
             }
             let to = null;
             const items = Array.isArray(list) && list.length ? list.map(String) : null;
-            if (items && cur) {
+            if (target != null) {
+                // Direct navigation from the clip library uses the same lock as next/previous.
+                to = label(target);
+                if (!to || to === cur || !items?.includes(to)) return null;
+            } else if (items && cur) {
                 const i = items.indexOf(cur);
                 if (i !== -1) {
                     to = items[i + step] || null;

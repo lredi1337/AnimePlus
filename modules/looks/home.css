@@ -1,0 +1,512 @@
+/* Раскладки Home и карточки тайтла: у каждого стиля свой каркас, а не только цвета.
+   Разметка одна (home/home.html), стиль меняет сетку, порядок блоков, вид карточек и заголовков.
+   Метафоры те же, что у «Случайного» и Топа: афиша и плёнка, разворот журнала, страница манги, игровой автомат, плитки.
+   Классы и id — из home.html; --cover (постер) и --h (оттенок тайтла) ставит home.js, #catalog[data-ranked] — «Популярное».
+   Перестройка сетки — только на широком окне: в узком остаётся общая раскладка с украшениями стиля.
+   «Классический» описан в home/home.css */
+/* ===== Кинозал: афиша во весь экран, титры вместо кнопок, плёнка ===== */
+html[data-look="cinema"] header { position: relative; z-index: 2; }
+html[data-look="cinema"] label { border-radius: 999px; background: var(--ap-surface); border-color:var(--ap-line-strong); }
+html[data-look="cinema"] h2 { font-size: 15px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ap-text-3); }
+html[data-look="cinema"] dialog h2 { font-size: clamp(26px, 3.4vw, 38px); letter-spacing: -.02em; text-transform: none; color: var(--ap-text); }
+html[data-look="cinema"] .cta { border-radius: 999px; padding: 15px 30px; box-shadow: 0 10px 30px color-mix(in srgb, var(--ap-accent) 38%, transparent); }
+html[data-look="cinema"] #recent .grid { border-block: 6px dotted var(--ap-line-strong); padding: 14px 0; gap: 10px; }
+html[data-look="cinema"] #recent .cover { aspect-ratio: 16 / 9; border-radius: 6px; margin-bottom: 10px; }
+html[data-look="cinema"] #recent .cover img { object-position: center 22%; filter: saturate(.85); transition: transform .3s, filter .3s; }
+html[data-look="cinema"] #recent .tile:hover .cover img { transform: scale(1.06); filter: none; }
+html[data-look="cinema"] #catalog, html[data-look="cinema"] #personal .grid { --rank: 0; }
+html[data-look="cinema"] .cover { border-radius: 10px; box-shadow: 0 14px 30px rgba(0, 0, 0, .22); }
+html[data-look="cinema"] .tile small { color: var(--ap-text-3); }
+html[data-look="cinema"] #catalog[data-ranked] { counter-reset: rank; }
+html[data-look="cinema"] #catalog[data-ranked] .tile { counter-increment: rank; }
+html[data-look="cinema"] #catalog[data-ranked] .cover { overflow: visible; }
+html[data-look="cinema"] #catalog[data-ranked] .cover img { border-radius: 10px; }
+html[data-look="cinema"] #catalog[data-ranked] .cover::after { content: counter(rank); position: absolute; left: -6px; bottom: -14px; font: 800 64px/1 Geologica, sans-serif; letter-spacing: -.06em; color: #fff; -webkit-text-stroke: 1px rgba(0, 0, 0, .55); text-shadow: 0 6px 20px rgba(0, 0, 0, .8); pointer-events: none; }
+html[data-look="cinema"] #catalog[data-ranked] .format-label { bottom: auto; top: 9px; left: auto; right: 9px; }
+html[data-look="cinema"] #filters button, html[data-look="cinema"] #formats button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 0; margin-right: 16px; background: none; color: var(--ap-text-2); font-weight: 600; }
+html[data-look="cinema"] #filters [aria-pressed=true] { color: var(--ap-text); border-color: var(--ap-accent); }
+html[data-look="cinema"] #formats [aria-pressed=true] { color: var(--ap-warning); border-color: var(--ap-warning); background: none; }
+html[data-look="cinema"] #facts { color: var(--ap-warning); font-size: 15px; font-weight: 600; }
+html[data-look="cinema"] #genres span { border: 1px solid var(--ap-line); border-radius: 999px; padding: 4px 11px; background: none; }
+/* Карточка: кадр-афиша под названием, кадры плёнкой */
+html[data-look="cinema"] dialog { width: min(900px, 95vw); overflow-x: clip; background: var(--ap-bg); }
+html[data-look="cinema"] #titleBody::before { content: ""; position: absolute; z-index: -1; inset: -40px -40px auto; height: 430px; background: var(--cover) center 25% / cover; filter: blur(30px) saturate(1.2); opacity: .15; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); pointer-events: none; }
+html[data-look="cinema"] #titleBody { isolation: isolate; }
+html[data-look="cinema"] #artwork { box-shadow: 0 24px 50px rgba(0, 0, 0, .5); }
+html[data-look="cinema"] #stills { border-block: 6px dotted var(--ap-line-strong); padding: 12px 0; }
+html[data-look="cinema"] #stills button { border: 0; border-radius: 6px; }
+html[data-look="cinema"] #resume { border-radius: 999px; text-align: center; }
+html[data-look="cinema"] #sources a { border-radius: 12px; }
+@media (min-width: 951px) {
+    html[data-look="cinema"] .hero { display: grid; grid-template-columns: clamp(180px,17vw,222px) minmax(0, 1fr); gap: clamp(32px,4vw,56px); align-items: center; min-height: 330px; padding: 28px 4%; overflow: hidden; border-radius: 18px; background: var(--ap-bg); box-shadow: inset 0 0 0 1px var(--ap-line); color: var(--ap-text); }
+    html[data-look="cinema"] .hero::before { content: ""; position: absolute; pointer-events: none; z-index: -2; inset: 0; background: var(--cover, url(../../home/sunset.svg)) center 28% / cover; filter: blur(24px) saturate(1.12); opacity: .44; }
+    html[data-look="cinema"] .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb,var(--ap-bg) 80%,transparent) 36%,color-mix(in srgb,var(--ap-bg) 62%,transparent)); }
+    html[data-look="cinema"] #art { position: static; order: -1; width: auto; max-width: none; filter: none; aspect-ratio: 5 / 7; border-radius: 14px; background: var(--ap-surface); display: grid; place-items: center; box-shadow: 0 40px 80px rgba(0, 0, 0, .55), 0 0 0 1px var(--ap-line); overflow: hidden; }
+    html[data-look="cinema"] #art img { width: 100%; height: 100%; transform: none; border: 0; border-radius: 0; }
+    html[data-look="cinema"] .copy { width: auto; padding: 0; max-width: 750px; }
+    html[data-look="cinema"] .copy h1 { font-size: clamp(38px, 4vw, 52px); font-weight: 750; line-height: 1.1; }
+    html[data-look="cinema"] .hero .copy strong { color: var(--ap-text-2); letter-spacing: .16em; font-size: 12px; }
+    html[data-look="cinema"] .hero .copy p { color: var(--ap-text); font-size: 16px; font-weight: 600; }
+    html[data-look="cinema"] nav { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; margin: 12px 0 0; padding: 4px 0; border-bottom: 1px solid var(--ap-line); }
+    html[data-look="cinema"] nav a { border: 0; background: none; gap: 7px; padding: 14px 0; font: 550 14px Geologica, sans-serif; }
+    html[data-look="cinema"] nav a i { color: var(--ap-warning); }
+    html[data-look="cinema"] nav a:hover { color: var(--ap-warning); transform: none; }
+    html[data-look="cinema"] .details { grid-template-columns: 210px minmax(0, 1fr); gap: 18px 30px; }
+    html[data-look="cinema"] .details .heading { align-self: end; padding-top: 60px; }
+    html[data-look="cinema"] #recent .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    html[data-look="cinema"] #recent .tile b { min-height: 0; }
+}
+html[data-look="cinema"][data-theme="light"] .hero::before { opacity: .34; }
+html[data-look="cinema"][data-theme="light"] #art, html[data-look="cinema"][data-theme="light"] #artwork { box-shadow: 0 26px 50px rgba(15, 18, 24, .28), 0 0 0 1px var(--ap-line); }
+/* ===== Журнал: шапка издания, разворот с оглавлением, каталог таблицей ===== */
+html[data-look="magazine"] header { border-bottom: 4px solid var(--ap-text); padding: 20px 0 14px; align-items: center; }
+html[data-look="magazine"] .brand { align-items: baseline; font-family: Literata, serif; font-style: italic; }
+html[data-look="magazine"] .brand img { display: none; }
+html[data-look="magazine"] .brand span { font: 800 30px/1 Unbounded, sans-serif; letter-spacing: -.05em; }
+html[data-look="magazine"] label { border-width: 0 0 1px; background: none; padding: 8px 0; font-style: italic; }
+html[data-look="magazine"] #shelf { font: 600 13px Unbounded, sans-serif; }
+html[data-look="magazine"] #shelf i { display: none; }
+html[data-look="magazine"] .settings { border: 0; background: none; padding: 4px; }
+html[data-look="magazine"] h2 { font-size: 22px; font-weight: 800; }
+html[data-look="magazine"] strong, html[data-look="magazine"] #release { font: 600 11px Unbounded, sans-serif; letter-spacing: .14em; color: var(--ap-accent); text-transform: uppercase; }
+html[data-look="magazine"] #recent, html[data-look="magazine"] #personal { border-top: 1px solid var(--ap-text); margin-top: 30px; }
+html[data-look="magazine"] #recent h2, html[data-look="magazine"] #personal h2 { margin-top: 16px; }
+html[data-look="magazine"] .results-head { border-top: 4px solid var(--ap-text); padding-top: 16px; }
+html[data-look="magazine"] .cover { border: 1px solid var(--ap-text); }
+html[data-look="magazine"] .tile b { font: 600 16px/1.3 Literata, serif; }
+html[data-look="magazine"] .tile small { font-style: italic; }
+html[data-look="magazine"] .format-label { left: 0; bottom: 0; background: var(--ap-text); color: var(--ap-bg); font: 600 10px Unbounded, sans-serif; }
+html[data-look="magazine"] .history-library { border: 0; padding: 4px 0; background: none; text-decoration: underline; font-style: italic; }
+html[data-look="magazine"] .cta, html[data-look="magazine"] #resume, html[data-look="magazine"] #controls #save, html[data-look="magazine"] #more { background: var(--ap-text); color: var(--ap-bg); font: 700 14px Unbounded, sans-serif; }
+html[data-look="magazine"] .cta:hover, html[data-look="magazine"] #resume:hover, html[data-look="magazine"] #controls #save:hover, html[data-look="magazine"] #more:hover { background: var(--ap-accent); color: var(--ap-on-accent); filter: none; }
+html[data-look="magazine"] .cta::after, html[data-look="magazine"] #resume::after { content: " →"; white-space: pre; }
+html[data-look="magazine"] #filters button, html[data-look="magazine"] #formats button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 4px 0; margin-right: 18px; color: var(--ap-text-3); font: 600 13px Unbounded, sans-serif; }
+html[data-look="magazine"] #formats button { font: italic 15px Literata, serif; }
+html[data-look="magazine"] #filters [aria-pressed=true], html[data-look="magazine"] #formats [aria-pressed=true] { color: var(--ap-text); border-color: var(--ap-accent); background: none; }
+html[data-look="magazine"] #library h1 { font-size: clamp(38px, 6vw, 72px); }
+/* Каталог и библиотека — строки таблицы, как в Топе */
+html[data-look="magazine"] #catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; counter-reset: rank; }
+html[data-look="magazine"] #catalog .tile { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 18px; align-items: center; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--ap-text) 24%, transparent); transform: none; }
+html[data-look="magazine"] #catalog .tile:hover { background: var(--ap-hover); }
+html[data-look="magazine"] #catalog .cover { grid-row: 1 / 3; margin: 0; }
+html[data-look="magazine"] #catalog .tile b { min-height: 0; align-self: end; font-size: 18px; }
+html[data-look="magazine"] #catalog .tile small { align-self: start; margin-top: 3px; }
+html[data-look="magazine"] #catalog .format-label { display: none; }
+html[data-look="magazine"] #catalog[data-ranked] .tile { grid-template-columns: 62px 58px minmax(0, 1fr); counter-increment: rank; }
+html[data-look="magazine"] #catalog[data-ranked] .tile::before { content: counter(rank); grid-row: 1 / 3; text-align: right; font: 800 36px/1 Unbounded, sans-serif; letter-spacing: -.05em; }
+html[data-look="magazine"] #catalog[data-ranked] .tile:nth-child(-n+3)::before { color: var(--ap-accent); }
+/* Карточка — статья с буквицей */
+html[data-look="magazine"] dialog { width: min(860px, 95vw); background: var(--ap-bg); border: 2px solid var(--ap-text); }
+html[data-look="magazine"] dialog h2 { font-size: clamp(26px, 3.6vw, 40px); line-height: 1.04; }
+html[data-look="magazine"] #original { font: italic 17px Literata, serif; }
+html[data-look="magazine"] #facts { border-block: 1px solid color-mix(in srgb, var(--ap-text) 30%, transparent); padding: 8px 0; font: 600 13px Unbounded, sans-serif; }
+html[data-look="magazine"] #genres span { padding: 0; margin-right: 8px; background: none; font-style: italic; font-size: 14px; }
+html[data-look="magazine"] #genres span + span::before { content: "/"; margin-right: 12px; color: var(--ap-accent); }
+html[data-look="magazine"] #frames, html[data-look="magazine"] #synopsis { border-top: 1px solid var(--ap-text); padding-top: 12px; }
+html[data-look="magazine"] #stills { counter-reset: shot; }
+html[data-look="magazine"] #stills button { border: 1px solid var(--ap-text); counter-increment: shot; }
+html[data-look="magazine"] #stills button::before { content: counter(shot, decimal-leading-zero); position: absolute; z-index: 1; left: 6px; top: 4px; font: 700 11px Unbounded, sans-serif; color: #fff; mix-blend-mode: difference; }
+html[data-look="magazine"] #stills img { filter: grayscale(1) contrast(1.05); transition: filter .25s; }
+html[data-look="magazine"] #stills button:hover img { filter: none; }
+html[data-look="magazine"] #description { font-size: 16.5px; line-height: 1.65; }
+html[data-look="magazine"] #description::first-letter { float: left; margin: 6px 8px 0 0; font: 800 52px/.8 Unbounded, sans-serif; color: var(--ap-accent); }
+html[data-look="magazine"] #sources { display: block; }
+html[data-look="magazine"] #sources a { display: flex; justify-content: space-between; padding: 9px 0; border: 0; border-bottom: 1px dotted var(--ap-text-3); background: none; font-size: 16px; }
+html[data-look="magazine"] #sources a:hover { color: var(--ap-accent); filter: none; }
+@media (min-width: 951px) {
+    html[data-look="magazine"] #start:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 240px; column-gap: 26px; }
+    html[data-look="magazine"] #recent, html[data-look="magazine"] #personal { grid-column: 1 / -1; }
+    html[data-look="magazine"] .hero { display: grid; grid-template-columns: clamp(155px,15vw,210px) minmax(0, 1fr); gap: 24px; align-items: start; min-height: 0; padding: 16px 0; overflow: visible; background: none; box-shadow: none; color: var(--ap-text); }
+    html[data-look="magazine"] #art { position: static; order: -1; width: auto; max-width: none; filter: none; aspect-ratio: 5 / 7; border: 1px solid var(--ap-text); background: var(--ap-raised); display: grid; place-items: center; overflow: hidden; }
+    html[data-look="magazine"] #art img { width: 100%; height: 100%; border: 0; transform: none; }
+    html[data-look="magazine"] .copy { width: auto; padding: 0; display: flex; flex-direction: column; min-height: 100%; }
+    html[data-look="magazine"] .copy h1 { margin: 14px 0 10px; font-size: clamp(30px, 3.1vw, 44px); font-weight: 700; line-height: 1.15; }
+    html[data-look="magazine"] .hero .copy strong { color: var(--ap-accent); }
+    html[data-look="magazine"] .hero .copy p { color: var(--ap-text-2); font-size: 18px; font-style: italic; padding-top: 12px; border-top: 1px solid var(--ap-text); }
+    html[data-look="magazine"] .watch-actions { margin-top: auto; gap: 18px; }
+    html[data-look="magazine"] #lastLibrary { border: 0; background: none; padding: 0; color: var(--ap-text); text-decoration: underline; font-style: italic; }
+    html[data-look="magazine"] nav { display: flex; flex-direction: column; gap: 0; margin: 16px 0; padding-left: 18px; border-left: 1px solid var(--ap-text); counter-reset: page; }
+    html[data-look="magazine"] nav::before { content: "В номере"; margin-bottom: 8px; font: 700 13px Unbounded, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+    html[data-look="magazine"] nav a { flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 0; border: 0; border-bottom: 1px dotted var(--ap-text-3); background: none; font: 600 15px/1.25 Literata, serif; counter-increment: page; }
+    html[data-look="magazine"] nav a::before { content: counter(page, decimal-leading-zero); font: 750 16px Unbounded, sans-serif; color: var(--ap-accent); }
+    html[data-look="magazine"] nav a::after { content: "→"; margin-left: auto; color: var(--ap-text-3); }
+    html[data-look="magazine"] nav a i { display: none; }
+    html[data-look="magazine"] nav a:hover { color: var(--ap-accent); transform: none; }
+    html[data-look="magazine"] #recent .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 36px; }
+    html[data-look="magazine"] #recent .grid > div { position: relative; }
+    html[data-look="magazine"] #recent .grid > div + div::before { content: ""; position: absolute; left: -18px; top: 0; bottom: 0; border-left: 1px solid color-mix(in srgb, var(--ap-text) 30%, transparent); }
+    html[data-look="magazine"] #recent .tile b { min-height: 0; }
+    html[data-look="magazine"] .details { grid-template-columns: 230px minmax(0, 1fr); gap: 18px 32px; }
+    html[data-look="magazine"] #description:not(.folded) { columns: 2; column-gap: 28px; }
+    html[data-look="magazine"] #sources { columns: 2; column-gap: 32px; }
+}
+@media (max-width: 950px) {
+    html[data-look="magazine"] .brand span { font-size: 26px; }
+    html[data-look="magazine"] #catalog { grid-template-columns: minmax(0, 1fr); }
+}
+/* ===== Манга: страница из панелей, облачко с названием, взрыв вместо кнопки ===== */
+html[data-look="manga"] .brand { padding: 8px 14px; background: var(--ap-text); color: var(--ap-bg); transform: rotate(-2deg); box-shadow: 5px 5px 0 var(--ap-accent); text-transform: uppercase; font-weight: 900; }
+html[data-look="manga"] .brand span { color: var(--ap-bg); font-weight: 900; }
+html[data-look="manga"] label, html[data-look="manga"] #shelf, html[data-look="manga"] .settings { background: var(--ap-bg); }
+html[data-look="manga"] label { box-shadow: 4px 4px 0 var(--ap-text); }
+html[data-look="manga"] #shelf { padding: 11px 14px; border: 3px solid var(--ap-text); font-weight: 700; text-transform: uppercase; font-size: 14px; }
+html[data-look="manga"] h2 { display: inline-block; padding: 5px 14px; background: var(--ap-text); color: var(--ap-bg); font-size: 20px; transform: rotate(-1deg); }
+html[data-look="manga"] #library h1 { display: inline-block; padding: 8px 18px; background: var(--ap-text); color: var(--ap-bg); box-shadow: 6px 6px 0 var(--ap-accent); transform: rotate(-1.5deg); font-size: clamp(28px, 4vw, 44px); }
+html[data-look="manga"] .cover { border: 4px solid var(--ap-text); background: var(--ap-raised); transition: transform .15s, box-shadow .15s; }
+html[data-look="manga"] .tile:hover .cover { transform: translate(-3px, -3px); box-shadow: 7px 7px 0 var(--ap-text); }
+html[data-look="manga"] .tile:hover { transform: none; }
+html[data-look="manga"] .tile b { font-weight: 700; }
+html[data-look="manga"] .format-label { left: -4px; bottom: -4px; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; text-transform: uppercase; font-size: 11px; }
+html[data-look="manga"] #recent .cover { aspect-ratio: auto; height: 250px; margin: 0; }
+html[data-look="manga"] #recent .cover img { filter: grayscale(1) contrast(1.15); transition: filter .25s; }
+html[data-look="manga"] #recent .tile:hover .cover img { filter: none; }
+html[data-look="manga"] #recent .tile b { position: relative; width: fit-content; max-width: 92%; min-height: 0; margin: -20px 0 0 12px; padding: 5px 10px; border: 3px solid var(--ap-text); background: var(--ap-bg); text-transform: uppercase; font-weight: 900; font-size: 14px; }
+html[data-look="manga"] .history-library { box-shadow: 3px 3px 0 var(--ap-text); font-weight: 700; color: var(--ap-text); background: var(--ap-bg); }
+html[data-look="manga"] #catalog[data-ranked] { counter-reset: rank; }
+html[data-look="manga"] #catalog[data-ranked] .tile { counter-increment: rank; }
+html[data-look="manga"] #catalog[data-ranked] .cover::after { content: counter(rank); position: absolute; left: -4px; top: -4px; padding: 4px 10px; background: var(--ap-text); color: var(--ap-bg); font: 900 20px Rubik, sans-serif; }
+html[data-look="manga"] #filters button, html[data-look="manga"] #formats button, html[data-look="manga"] #sortShelf, html[data-look="manga"] .personal-controls select, html[data-look="manga"] .personal-controls button, html[data-look="manga"] #more, html[data-look="manga"] #importToggle { border: 3px solid var(--ap-text); background: var(--ap-bg); color: var(--ap-text); font-weight: 700; box-shadow: 3px 3px 0 var(--ap-text); }
+html[data-look="manga"] #filters [aria-pressed=true], html[data-look="manga"] #formats [aria-pressed=true] { background: var(--ap-text); color: var(--ap-bg); box-shadow: 3px 3px 0 var(--ap-accent); }
+html[data-look="manga"] #formats { border: 0; }
+html[data-look="manga"] #more { text-transform: uppercase; font-weight: 900; box-shadow: 6px 6px 0 var(--ap-accent); }
+/* Карточка — разворот с облачком */
+html[data-look="manga"] dialog { border: 4px solid var(--ap-text); box-shadow: 10px 10px 0 var(--ap-accent); background: var(--ap-bg) radial-gradient(var(--ap-dots) 1.2px, transparent 1.5px) 0 0 / 6px 6px; }
+html[data-look="manga"] dialog h2 { transform: none; padding: 14px 34px 16px; border: 4px solid var(--ap-text); border-radius: 50% / 46%; background: var(--ap-bg); color: var(--ap-text); font-size: clamp(20px, 2.6vw, 28px); line-height: 1.08; }
+html[data-look="manga"] #release, html[data-look="manga"] #facts { width: fit-content; padding: 4px 10px; background: var(--ap-text); color: var(--ap-bg); font-weight: 700; }
+html[data-look="manga"] #original { width: fit-content; padding: 0 6px; background: var(--ap-bg); font-style: italic; }
+html[data-look="manga"] #genres span { border: 2px solid var(--ap-text); background: var(--ap-bg); color: var(--ap-text); font-weight: 700; }
+html[data-look="manga"] #synopsis, html[data-look="manga"] #frames { position: relative; padding: 34px 14px 14px; border: 4px solid var(--ap-text); background: var(--ap-bg); }
+html[data-look="manga"] #synopsis > strong, html[data-look="manga"] #frames > strong { position: absolute; left: -4px; top: -4px; padding: 4px 12px; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; letter-spacing: .08em; }
+html[data-look="manga"] #frameCount { position: absolute; right: 10px; top: 8px; font-weight: 900; }
+html[data-look="manga"] #stills { margin: 0; }
+html[data-look="manga"] #stills button { border: 3px solid var(--ap-text); }
+html[data-look="manga"] #stills img { filter: grayscale(1) contrast(1.2); transition: filter .25s; }
+html[data-look="manga"] #stills button:hover img { filter: none; }
+html[data-look="manga"] #franchise { border: 4px solid var(--ap-text); padding: 0 14px; background: var(--ap-bg); }
+html[data-look="manga"] #sources a, html[data-look="manga"] #resume, html[data-look="manga"] #controls button, html[data-look="manga"] #controls select { border: 3px solid var(--ap-text); box-shadow: 4px 4px 0 var(--ap-text); font-weight: 700; }
+html[data-look="manga"] #sources a { background: var(--ap-bg); }
+html[data-look="manga"] #sources a:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ap-accent); filter: none; }
+@media (min-width: 951px) {
+    html[data-look="manga"] .hero { display: grid; grid-template-columns: minmax(0,3fr) minmax(0,8fr); gap: 12px; align-items: stretch; min-height: 345px; overflow: visible; background: none; box-shadow: none; color: var(--ap-text); }
+    html[data-look="manga"] #art { position: relative; inset: auto; order: -1; width: auto; max-width: none; height: auto; filter: none; border: 4px solid var(--ap-text); background: var(--ap-raised); display: grid; place-items: center; overflow: hidden; }
+    html[data-look="manga"] #art img { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; object-position: center 20%; border: 0; transform: none; }
+    html[data-look="manga"] .copy { position: relative; width: auto; padding: 26px 30px; border: 4px solid var(--ap-text); background: var(--ap-bg) radial-gradient(color-mix(in srgb, var(--ap-text) 28%, transparent) 1.2px, transparent 1.5px) 0 0 / 6px 6px; }
+    html[data-look="manga"] .hero .copy strong { position: absolute; left: -4px; top: -4px; padding: 5px 14px; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; }
+    html[data-look="manga"] .copy h1 { display: inline-block; max-width: 100%; margin: 30px 0 0; padding: 22px 38px 24px; border: 4px solid var(--ap-text); border-radius: 50% / 46%; background: var(--ap-bg); font-size: clamp(28px, 3.2vw, 42px); text-align: center; }
+    html[data-look="manga"] .hero .copy p { width: fit-content; margin: 14px 0 0; padding: 4px 12px; background: var(--ap-text); color: var(--ap-bg); font-weight: 700; }
+    html[data-look="manga"] .hero .copy p:empty { display: none; }
+    html[data-look="manga"] .watch-actions { position: static; margin-top: 14px; }
+    html[data-look="manga"] #lastLibrary { border: 3px solid var(--ap-text); background: var(--ap-bg); color: var(--ap-text); box-shadow: 4px 4px 0 var(--ap-text); font-weight: 700; }
+    html[data-look="manga"] .cta { padding: 13px 22px; border: 3px solid var(--ap-text); box-shadow: 4px 4px var(--ap-text); transform: skew(-5deg); font-weight: 850; text-transform: uppercase; }
+    html[data-look="manga"] .cta:hover { transform: skew(-5deg) translateY(-2px); filter: none; }
+    html[data-look="manga"] nav { gap: 22px; margin: 18px 10px 0; }
+    html[data-look="manga"] nav a { justify-content: center; border: 4px solid var(--ap-text); background: var(--ap-bg); font-weight: 900; text-transform: uppercase; font-size: 15px; transform: skewX(-8deg); transition: background .12s, color .12s; }
+    html[data-look="manga"] nav a:hover { background: var(--ap-text); color: var(--ap-bg); transform: skewX(-8deg) translateY(-3px); filter: none; }
+    html[data-look="manga"] nav a i { transform: skewX(8deg); }
+    html[data-look="manga"] #recent .grid { grid-template-columns: 5fr 3fr 3fr 5fr; gap: 12px; }
+    html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+1), html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+2), html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+3), html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+10), html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+11), html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+12) { grid-column: span 2; }
+    html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+1) .cover, html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+2) .cover, html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+3) .cover, html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+10) .cover, html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+11) .cover, html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(12n+12) .cover { aspect-ratio: 10 / 8; }
+    html[data-look="manga"] #catalog[data-ranked] .cover img { object-position: center 25%; }
+    html[data-look="manga"] #catalog[data-ranked] .tile:nth-child(-n+3) .cover::after { background: var(--ap-accent); color: var(--ap-on-accent); font-size: 34px; }
+    html[data-look="manga"] #catalog[data-ranked] .tile b { min-height: 0; }
+}
+/* ===== Аркада: автомат с рычагом, выбор режима, сохранения, картриджи ===== */
+html[data-look="arcade"]::after { content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .04) 0 1px, transparent 1px 3px); }
+html[data-look="arcade"] .brand span { color: var(--ap-warning); font: 16px 'Press Start 2P', monospace; text-shadow: 0 0 12px color-mix(in srgb, var(--ap-warning) 70%, transparent); }
+html[data-look="arcade"] label { border-color: var(--ap-success); box-shadow: 0 0 14px color-mix(in srgb, var(--ap-success) 22%, transparent); }
+html[data-look="arcade"] h2, html[data-look="arcade"] strong, html[data-look="arcade"] #release { font: 13px/1.5 'Press Start 2P', monospace; text-transform: uppercase; letter-spacing: .02em; color: var(--ap-warning); }
+html[data-look="arcade"] strong, html[data-look="arcade"] #release { font-size: 10px; color: var(--ap-success); }
+html[data-look="arcade"] dialog h2 { font: 800 clamp(24px, 3.2vw, 34px)/1.1 'Exo 2', sans-serif; text-transform: none; color: var(--ap-text); text-shadow: 0 0 18px color-mix(in srgb, var(--ap-success) 45%, transparent); }
+html[data-look="arcade"] #library h1 { font: 24px/1.4 'Press Start 2P', monospace; color: var(--ap-warning); text-transform: uppercase; }
+html[data-look="arcade"] #recent .grid, html[data-look="arcade"] #catalog, html[data-look="arcade"] #personal .grid, html[data-look="arcade"] #stills { counter-reset: slot; }
+html[data-look="arcade"] #recent .grid > div, html[data-look="arcade"] #catalog .tile, html[data-look="arcade"] #personal .suggestion, html[data-look="arcade"] #stills button { counter-increment: slot; }
+/* Сохранения: слот с номером и кадром */
+html[data-look="arcade"] #recent .tile { padding: 10px; border: 2px solid var(--ap-line); border-radius: 12px; background: var(--ap-surface); }
+html[data-look="arcade"] #recent .cover { aspect-ratio: 16 / 10; border-radius: 6px; }
+html[data-look="arcade"] #recent .cover img { object-position: center 22%; }
+html[data-look="arcade"] #recent .cover::after { content: "СЛОТ " counter(slot, decimal-leading-zero); position: absolute; left: 6px; top: 6px; padding: 4px 6px; background: rgba(5, 3, 15, .82); color: #fde047; font: 8px 'Press Start 2P', monospace; }
+html[data-look="arcade"] #recent .tile:hover { border-color: var(--ap-success); box-shadow: 0 0 18px color-mix(in srgb, var(--ap-success) 45%, transparent); }
+/* Картриджи: рёбра сверху, наклейка-постер, контакты снизу */
+html[data-look="arcade"] #catalog .tile, html[data-look="arcade"] #personal .tile { position: relative; padding: 20px 10px 22px; border: 2px solid var(--ap-line-strong); border-radius: 14px 14px 5px 5px; background: repeating-linear-gradient(90deg, var(--ap-line-strong) 0 3px, transparent 3px 8px) center 7px / 46% 6px no-repeat, repeating-linear-gradient(90deg, var(--ap-warning) 0 5px, transparent 5px 10px) center calc(100% - 5px) / 70% 7px no-repeat, var(--ap-surface); }
+html[data-look="arcade"] #catalog .tile:hover, html[data-look="arcade"] #personal .tile:hover { border-color: var(--ap-accent); box-shadow: 0 0 22px var(--ap-accent-line); }
+html[data-look="arcade"] #catalog .cover, html[data-look="arcade"] #personal .cover { border-radius: 5px; box-shadow: 0 0 0 2px var(--ap-bg); }
+html[data-look="arcade"] #catalog[data-ranked] .cover::after { content: counter(slot, decimal-leading-zero); position: absolute; left: 0; top: 0; padding: 6px 7px; background: rgba(5, 3, 15, .85); color: #22d3ee; font: 11px 'Press Start 2P', monospace; }
+html[data-look="arcade"] .format-label { border-radius: 4px; background: rgba(5, 3, 15, .85); font-size: 11px; }
+html[data-look="arcade"] #filters button, html[data-look="arcade"] #formats button { border: 2px solid var(--ap-line); border-radius: 8px; background: var(--ap-surface); color: var(--ap-text-2); font-weight: 700; }
+html[data-look="arcade"] #filters [aria-pressed=true], html[data-look="arcade"] #formats [aria-pressed=true] { border-color: var(--ap-accent); color: var(--ap-text); background: color-mix(in srgb, var(--ap-accent) 20%, var(--ap-surface)); box-shadow: 0 0 14px var(--ap-accent-line); }
+html[data-look="arcade"] #more { border-color: var(--ap-warning); background: none; color: var(--ap-warning); font: 11px 'Press Start 2P', monospace; }
+html[data-look="arcade"] #more::after { content: " ▸"; }
+/* Карточка: экран, табло и терминал */
+html[data-look="arcade"] dialog { width: min(820px, 95vw); border: 3px solid var(--ap-line-strong); border-radius: 26px; background: linear-gradient(180deg, var(--ap-raised), var(--ap-surface)); box-shadow: 0 0 0 6px var(--ap-bg), 0 0 46px var(--ap-accent-line); }
+html[data-look="arcade"] #artwork { box-shadow: 0 0 0 3px var(--ap-success), 0 0 26px color-mix(in srgb, var(--ap-success) 55%, transparent); border-radius: 10px; }
+html[data-look="arcade"] #facts { width: fit-content; padding: 10px 14px; border: 2px solid var(--ap-line); border-radius: 10px; background: var(--ap-bg); color: var(--ap-success); font-weight: 700; }
+html[data-look="arcade"] #genres span { border: 2px solid var(--ap-accent); border-radius: 6px; background: none; color: var(--ap-accent); font-weight: 700; }
+html[data-look="arcade"] #genres span::before { content: "+ "; }
+html[data-look="arcade"] #synopsis { padding: 16px; border: 2px solid var(--ap-line); border-radius: 12px; background: var(--ap-bg); }
+html[data-look="arcade"] #description { font: 14px/1.65 ui-monospace, Consolas, monospace; color: color-mix(in srgb, var(--ap-success) 35%, var(--ap-text)); }
+html[data-look="arcade"] #stills button { border: 2px solid var(--ap-line); }
+html[data-look="arcade"] #stills button::before { content: counter(slot, decimal-leading-zero); position: absolute; z-index: 1; left: 6px; top: 6px; padding: 3px 5px; background: rgba(5, 3, 15, .8); color: #fde047; font: 8px 'Press Start 2P', monospace; }
+html[data-look="arcade"] #sources a:hover { border-color: var(--ap-success); box-shadow: 0 0 16px color-mix(in srgb, var(--ap-success) 50%, transparent); }
+@media (min-width: 951px) {
+    html[data-look="arcade"] .hero { display: grid; grid-template-columns: 186px minmax(0, 1fr) 160px; grid-template-rows: 1fr auto auto auto auto 1fr; column-gap: 28px; align-items: center; min-height: 310px; padding: 24px; border: 3px solid var(--ap-line-strong); border-radius: 26px; background: linear-gradient(180deg, var(--ap-raised), var(--ap-surface)); box-shadow: inset 0 0 40px color-mix(in srgb, var(--ap-success) 14%, transparent), 0 0 0 6px var(--ap-bg), 0 0 44px var(--ap-accent-line); color: var(--ap-text); margin: 6px; }
+    html[data-look="arcade"] .copy, html[data-look="arcade"] .watch-actions { display: contents; }
+    html[data-look="arcade"] #art { position: static; grid-area: 1 / 1 / 7 / 2; width: 100%; max-width: none; aspect-ratio: 5 / 7; filter: none; border-radius: 10px; background: #05030f; display: grid; place-items: center; overflow: hidden; box-shadow: 0 0 0 3px var(--ap-success), 0 0 30px color-mix(in srgb, var(--ap-success) 60%, transparent); }
+    html[data-look="arcade"] #art img { width: 100%; height: 100%; border: 0; border-radius: 0; transform: none; }
+    html[data-look="arcade"] #eyebrow { grid-area: 2 / 2; font-size: 11px; }
+    html[data-look="arcade"] .hero .copy strong { color: var(--ap-warning); }
+    html[data-look="arcade"] #recent .tile b { min-height: 0; }
+    html[data-look="arcade"] .hero h1 { grid-area: 3 / 2; margin: 16px 0; font-size: clamp(32px, 3.4vw, 46px); font-weight: 800; text-shadow: 0 0 18px color-mix(in srgb, var(--ap-success) 50%, transparent); }
+    html[data-look="arcade"] #meta { grid-area: 4 / 2; width: fit-content; margin: 0; padding: 12px 16px; border: 2px solid var(--ap-line-strong); border-radius: 10px; background: var(--ap-bg); color: var(--ap-success); font: 700 16px ui-monospace, Consolas, monospace; }
+    html[data-look="arcade"] .hero #meta { color: var(--ap-success); }
+    html[data-look="arcade"] #meta:not(:empty)::after { content: ""; display: inline-block; width: 9px; height: 17px; margin-left: 8px; vertical-align: -3px; background: currentColor; animation: home-blink 1s steps(1) infinite; }
+    html[data-look="arcade"] #lastLibrary { grid-area: 5 / 2; width: fit-content; margin-top: 14px; border-color: var(--ap-line-strong); background: none; color: var(--ap-text); font-weight: 700; }
+    html[data-look="arcade"] .cta { grid-area: 1 / 3 / 7 / 4; justify-self: center; display: grid; place-items: center; width: 150px; height: 150px; padding: 0 12px; border-radius: 50%; text-align: center; background: radial-gradient(circle at 35% 30%, #ff8fb0, #e11d48 55%, #9f1239); color: #fff; box-shadow: 0 10px 0 #6b0f27, 0 18px 34px rgba(225, 29, 72, .5); font: 10px/1.6 'Press Start 2P', monospace; transition: transform .1s, box-shadow .1s; }
+    html[data-look="arcade"] .cta:active { transform: translateY(8px); box-shadow: 0 2px 0 #6b0f27, 0 6px 14px rgba(225, 29, 72, .5); }
+    html[data-look="arcade"] nav { counter-reset: mode; margin: 28px 6px 0; }
+    html[data-look="arcade"] nav a { position: relative; padding: 18px 16px; border: 2px solid var(--ap-line); counter-increment: mode; font-weight: 700; }
+    html[data-look="arcade"] nav a::before { content: counter(mode) "P"; color: var(--ap-warning); font: 10px 'Press Start 2P', monospace; }
+    html[data-look="arcade"] nav a i { order: 3; margin-left: auto; color: var(--ap-success); }
+    html[data-look="arcade"] nav a:hover { border-color: var(--ap-success); box-shadow: 0 0 20px color-mix(in srgb, var(--ap-success) 50%, transparent); }
+    html[data-look="arcade"] nav a:hover::before { content: "▶"; }
+    html[data-look="arcade"] #recent .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    html[data-look="arcade"] .details { grid-template-columns: 180px minmax(0, 1fr); }
+    @keyframes home-blink { 50% { opacity: 0; } }
+}
+html[data-look="arcade"][data-theme="light"]::after { display: none; }
+html[data-look="arcade"][data-theme="light"] .brand span, html[data-look="arcade"][data-theme="light"] dialog h2, html[data-look="arcade"][data-theme="light"] .hero h1 { text-shadow: none; }
+html[data-look="arcade"][data-theme="light"] label { box-shadow: none; }
+/* ===== Плитки: вся главная — одна сетка, у каждого тайтла свой оттенок ===== */
+html[data-look="bento"] label, html[data-look="bento"] .settings, html[data-look="bento"] #shelf { border-color: transparent; border-radius: 999px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
+html[data-look="bento"] #shelf { padding: 12px 18px; font-weight: 600; }
+html[data-look="bento"] .settings { border-radius: 50%; }
+html[data-look="bento"] .brand span { font-size: 22px; }
+html[data-look="bento"] h2 { font-size: 20px; font-weight: 800; }
+html[data-look="bento"] #recent:not([hidden]), html[data-look="bento"] #personal:not([hidden]) { padding: 20px 22px 22px; border-radius: 22px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 8px 24px rgba(20, 24, 40, .05); }
+html[data-look="bento"] #recent h2, html[data-look="bento"] #personal h2 { margin: 0 0 14px; }
+html[data-look="bento"] #recent .grid { gap: 12px; }
+html[data-look="bento"] #recent .grid > div { padding: 10px; border-radius: 18px; background: hsl(var(--h, 250) 80% 95%); }
+html[data-look="bento"] #personal .tile .cover, html[data-look="bento"] #catalog .cover { border-radius: 18px; }
+html[data-look="bento"] #personal .personal-controls select, html[data-look="bento"] #personal .personal-controls button { border-color: transparent; border-radius: 999px; background: var(--ap-raised); font-weight: 600; }
+html[data-look="bento"] .history-library { border: 0; border-radius: 999px; background: var(--ap-surface); font-weight: 600; }
+html[data-look="bento"] .format-label { border-radius: 999px; background: var(--ap-surface); color: var(--ap-text); }
+html[data-look="bento"] #catalog .tile { padding: 9px 9px 14px; border-radius: 24px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 8px 24px rgba(20, 24, 40, .05); }
+html[data-look="bento"] #catalog .tile b, html[data-look="bento"] #catalog .tile small { padding: 0 6px; }
+html[data-look="bento"] #catalog .tile:hover { color: var(--ap-text); box-shadow: 0 12px 30px hsl(var(--h, 250) 60% 40% / .24); }
+html[data-look="bento"] #filters { width: fit-content; max-width: 100%; gap: 2px; padding: 5px; border-radius: 20px; background: color-mix(in srgb, var(--ap-text) 8%, transparent); }
+html[data-look="bento"] #filters button { border: 0; border-radius: 15px; background: none; color: var(--ap-text-2); font-weight: 600; }
+html[data-look="bento"] #filters [aria-pressed=true] { background: var(--ap-surface); color: var(--ap-text); box-shadow: 0 1px 4px rgba(20, 24, 40, .16); }
+html[data-look="bento"] #formats { border: 0; padding-top: 0; }
+html[data-look="bento"] #formats button { border: 0; border-radius: 999px; background: var(--ap-surface); }
+html[data-look="bento"] #formats [aria-pressed=true] { background: var(--ap-accent); color: var(--ap-on-accent); }
+html[data-look="bento"] #more { border: 0; border-radius: 999px; background: var(--ap-text); color: var(--ap-bg); font-weight: 700; padding: 14px 28px; }
+/* Карточка — набор плиток */
+html[data-look="bento"] dialog { width: min(880px, 95vw); padding: 16px; border: 0; border-radius: 28px; background: var(--ap-bg); }
+html[data-look="bento"] #titleBody form { right: 12px; top: 12px; z-index: 1; }
+html[data-look="bento"] .details, html[data-look="bento"] #frames, html[data-look="bento"] #synopsis, html[data-look="bento"] #titleBody > strong, html[data-look="bento"] #franchise { border: 0; }
+html[data-look="bento"] .details { padding: 18px; border-radius: 22px; background: linear-gradient(135deg, hsl(var(--h, 250) 80% 94%), var(--ap-surface) 70%); }
+html[data-look="bento"] #artwork { border-radius: 18px; }
+html[data-look="bento"] #release { width: fit-content; padding: 5px 12px; border-radius: 999px; background: hsl(var(--h, 250) 62% 46%); color: #fff; }
+html[data-look="bento"] dialog h2 { font-weight: 800; }
+html[data-look="bento"] #genres span { padding: 6px 12px; border-radius: 999px; background: var(--ap-surface); font-weight: 600; }
+html[data-look="bento"] #frames, html[data-look="bento"] #synopsis, html[data-look="bento"] #franchise { margin: 12px 0 0; padding: 16px 18px; border-radius: 22px; background: var(--ap-surface); }
+html[data-look="bento"] #franchise { padding: 4px 18px; }
+html[data-look="bento"] #resume { margin: 12px 0 0; border-radius: 18px; text-align: center; }
+html[data-look="bento"] #stills button { border: 0; border-radius: 14px; }
+html[data-look="bento"] #titleBody > strong { display: block; margin: 18px 6px 0; }
+html[data-look="bento"] #titleBody strong { letter-spacing: 0; text-transform: none; font-size: 15px; color: var(--ap-text); }
+html[data-look="bento"] #sources a { border: 0; border-radius: 14px; background: var(--ap-surface); font-weight: 600; }
+@media (min-width: 951px) {
+    html[data-look="bento"] #start:not([hidden]) { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+    html[data-look="bento"] .hero { grid-column: 1 / 9; grid-row: 1 / 3; min-height: 356px; background: linear-gradient(135deg, hsl(var(--h, 250) 80% 92%), var(--ap-surface) 75%); box-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 8px 24px rgba(20, 24, 40, .05); color: var(--ap-text); }
+    html[data-look="bento"] .copy { width: 64%; padding: 26px; }
+    html[data-look="bento"] .copy h1 { font-size: clamp(28px, 3.2vw, 40px); font-weight: 800; }
+    html[data-look="bento"] .hero .copy strong { display: inline-block; padding: 5px 12px; border-radius: 999px; background: hsl(var(--h, 250) 62% 46%); color: #fff; font-size: 12px; letter-spacing: 0; text-transform: none; }
+    html[data-look="bento"] .hero .copy p { color: var(--ap-text-2); font-weight: 600; }
+    html[data-look="bento"] #art { right: 28px; top: 28px; bottom: 28px; width: 31%; max-width: none; z-index: 0; display: grid; place-items: center; border-radius: 20px; background: hsl(var(--h, 250) 50% 88%); filter: none; overflow: hidden; box-shadow: 0 18px 40px hsl(var(--h, 250) 50% 30% / .3); }
+    html[data-look="bento"] #art img { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; transform: none; }
+    html[data-look="bento"] .cta { border-radius: 999px; }
+    html[data-look="bento"] #lastLibrary { border: 0; border-radius: 999px; background: var(--ap-surface); color: var(--ap-text); font-weight: 600; padding: 14px 18px; }
+    html[data-look="bento"] nav { grid-column: 9 / 13; grid-row: 1 / 3; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; }
+    html[data-look="bento"] nav a { --h: 250; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 18px; border: 0; border-radius: 22px; background: hsl(var(--h) 75% 92%); color: hsl(var(--h) 55% 26%); font-weight: 700; line-height: 1.2; }
+    html[data-look="bento"] nav a:nth-child(2) { --h: 330; }
+    html[data-look="bento"] nav a:nth-child(3) { --h: 165; }
+    html[data-look="bento"] nav a:nth-child(4) { --h: 38; }
+    html[data-look="bento"] nav a i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 17px; background: hsl(var(--h) 65% 48%); color: #fff; }
+    html[data-look="bento"] nav a:hover { filter: brightness(1.03); }
+    html[data-look="bento"] #recent, html[data-look="bento"] #personal { grid-column: 1 / -1; }
+    html[data-look="bento"] #recent .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    html[data-look="bento"] #recent .grid > div { display: grid; grid-template-rows: 1fr auto; }
+    html[data-look="bento"] #recent .tile { display: grid; grid-template-columns: 70px minmax(0, 1fr); grid-template-rows: 1fr 1fr; column-gap: 12px; }
+    html[data-look="bento"] #recent .cover { grid-row: 1 / 3; margin: 0; border-radius: 12px; }
+    html[data-look="bento"] #recent .tile b { min-height: 0; align-self: end; }
+    html[data-look="bento"] #recent .format-label { display: none; }
+    /* Два крупных тайтла на каждую дюжину: сетка закрывается без дыр */
+    html[data-look="bento"] #catalog { gap: 14px; grid-auto-flow: dense; }
+    html[data-look="bento"] #catalog[data-ranked] { counter-reset: rank; }
+    html[data-look="bento"] #catalog[data-ranked] .tile { display: flex; flex-direction: column; align-self: stretch; counter-increment: rank; }
+    html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+1), html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+8) { grid-column: 1 / 3; grid-row-end: span 2; }
+    html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+8) { grid-column: 5 / 7; }
+    html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+1) .cover, html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+8) .cover { flex: 1; aspect-ratio: auto; }
+    html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+1) .cover img, html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+8) .cover img { position: absolute; inset: 0; }
+    html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+1) b, html[data-look="bento"] #catalog[data-ranked] .tile:nth-child(12n+8) b { min-height: 0; font-size: 22px; }
+    html[data-look="bento"] #catalog[data-ranked] .cover::after { content: counter(rank); position: absolute; left: 9px; top: 9px; display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 11px; background: var(--ap-surface); color: hsl(var(--h, 250) 60% 38%); font-weight: 800; }
+    html[data-look="bento"] .details { grid-template-columns: 170px minmax(0, 1fr); }
+}
+html[data-look="bento"][data-theme="dark"] .hero { background: linear-gradient(135deg, hsl(var(--h, 250) 38% 22%), var(--ap-surface) 75%); }
+html[data-look="bento"][data-theme="dark"] .details { background: linear-gradient(135deg, hsl(var(--h, 250) 38% 20%), var(--ap-surface) 70%); }
+html[data-look="bento"][data-theme="dark"] #recent .grid > div { background: hsl(var(--h, 250) 30% 18%); }
+html[data-look="bento"][data-theme="dark"] nav a { background: hsl(var(--h) 34% 19%); color: hsl(var(--h) 80% 86%); }
+html[data-look="bento"][data-theme="dark"] #catalog[data-ranked] .cover::after { color: hsl(var(--h, 250) 85% 80%); }
+@media (max-width: 950px) {
+    html[data-look="bento"] #recent, html[data-look="bento"] #personal { margin-top: 14px; }
+}
+
+
+html[data-look="bento"] nav a:nth-child(5){--h:195}
+html[data-look="bento"] nav a:nth-child(6){--h:345}
+html[data-look="magazine"] .hub-bar{margin-top:0}
+
+
+/* 35 • Keep controls and text on their own surfaces. */
+html[data-look] header label:focus-within {outline:2px solid var(--ap-accent);outline-offset:3px}
+html[data-look] header label:focus-within i {color:var(--highlight)}
+html[data-look] header .settings {padding:0}
+html[data-look] .hub-bar button {font:600 14px/1.35 var(--ap-font);color:var(--ap-text);letter-spacing:0}
+html[data-look] #hub .hub-head h2 {font-size:clamp(18px,2vw,24px);line-height:1.3;letter-spacing:-.02em;text-transform:none;min-width:0}
+html[data-look] #hubBody :is(a,summary) {color:var(--highlight)}
+html[data-look] :is(.shelf-heading,.personal-controls,.results-head)>* {min-width:0;max-width:100%}
+html[data-look] #hubBody,html[data-look] #hubBody>* {min-width:0}
+html[data-look] #hub button {white-space:normal;overflow-wrap:anywhere}
+html[data-look] #homeToggle {flex:none}
+html[data-look] #start h1 {display:block;overflow:visible;max-width:100%;padding-block-end:.05em}
+html[data-look] #start h1[data-length="extended"] {font-size:clamp(23px,2.2vw,32px);line-height:1.17}
+html[data-look] #start h1[data-length="long"] {font-size:clamp(27px,2.9vw,39px)}
+html[data-look] #start #art svg {max-width:100%;max-height:100%}
+html[data-look] .results-head {gap:12px;flex-wrap:wrap}
+html[data-look] .results-head #title {line-height:1.3}
+html[data-look] #library h1 {overflow-wrap:anywhere}
+html[data-look] .hub-bar button:hover,html[data-look] .hub-bar button:focus-visible {background:var(--ap-raised);filter:none}
+html[data-look="cinema"] .hub-bar {border:0;border-top:1px solid var(--ap-line);margin-bottom:12px}
+html[data-look="cinema"] .hub-bar i,html[data-look="cinema"] #shelf i {color:var(--ap-warning)}
+html[data-look="cinema"] #start .hero #action {font-weight:700;padding:13px 25px;background:#c92132;color:white}
+html[data-look="cinema"] #lastLibrary {border-radius:24px}
+html[data-look="cinema"] #art {z-index:0}
+html[data-look="cinema"] .hub-bar button {border-radius:22px}
+html[data-look="cinema"] #titleBody .heading {color:var(--ap-text)}
+html[data-look="magazine"] header label {font:500 14px "Golos Text",sans-serif}
+html[data-look="magazine"] .hub-bar {border-top:0;margin-bottom:12px}
+html[data-look="magazine"] .hub-bar button,html[data-look="magazine"] #hubBody {font-family:"Golos Text",sans-serif}
+html[data-look="magazine"] .hub-bar i {color:var(--ap-accent)}
+html[data-look="manga"] .hub-bar {border-block:2px solid var(--ap-text);background:var(--ap-bg)}
+html[data-look="manga"] #hubBody .hub-row {border:2px solid var(--ap-text);box-shadow:2px 2px var(--ap-text)}
+html[data-look="arcade"] .hub-bar {border-color:var(--ap-line-strong);background:var(--ap-surface);border-radius:10px;padding-inline:8px}
+html[data-look="arcade"] .hub-bar i,html[data-look="arcade"] #shelf i {color:var(--ap-success)}
+html[data-look="arcade"] #start #action {font:800 17px/1.3 "Exo 2",sans-serif}
+html[data-look="arcade"] #hubBody a {color:var(--ap-success)}
+html[data-look="bento"] .hub-bar {border:none;background:var(--ap-surface);padding:6px 8px;border-radius:16px}
+html[data-look="bento"] .hub-bar button {border-radius:12px}
+html[data-look="bento"] #homeToggle {background:var(--ap-raised)}
+@media(min-width:951px){
+ html[data-look="cinema"] #start h1[data-length=long] {font-size:clamp(32px,3.25vw,43px)}
+ html[data-look="cinema"] #lastLibrary {background:var(--ap-surface);border:1px solid var(--ap-line-strong);color:var(--ap-text)}
+ html[data-look="cinema"] #start nav a {white-space:nowrap}
+ html[data-look="magazine"] #start h1 {font-family:Literata,Georgia,serif;letter-spacing:-.03em;line-height:1.25;padding-bottom:.2em}
+ html[data-look="magazine"] #start h1[data-length=long] {font-size:clamp(25px,2.55vw,35px)}
+ html[data-look="magazine"] #start .watch-actions {gap:14px}
+ html[data-look="magazine"] #lastLibrary {padding:5px 0;font-size:14px}
+ html[data-look="manga"] #start h1 {padding:20px 32px;border-radius:38px;font-weight:850;line-height:1.1;text-align:left}
+ html[data-look="manga"] #start .watch-actions {gap:20px}
+ html[data-look="manga"] #start nav a {padding:14px 12px;font-size:14px;gap:9px;transform:skewX(-4deg)}
+ html[data-look="manga"] #start nav a:hover i {color:inherit}
+ html[data-look="arcade"] #start h1 {overflow-wrap:anywhere;line-height:1.12}
+ html[data-look="arcade"] #meta {max-width:100%;overflow-wrap:anywhere}
+ html[data-look="bento"] #start h1[data-length=long] {font-size:clamp(25px,2.35vw,33px)}
+ html[data-look="bento"] #start nav {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(110px,1fr));gap:10px}
+ html[data-look="bento"] #start nav a {padding:14px;font-size:15px;gap:9px;border-radius:18px}
+ html[data-look="bento"] #start nav a i {height:37px;width:37px;border-radius:12px;background:hsl(var(--h) 60% 36%)}
+ html[data-look="bento"] #lastLibrary {color:var(--ap-text);background:var(--ap-surface)}
+ html[data-look="bento"] #start .watch-actions {gap:8px}
+ html[data-look="bento"] #start .watch-actions>* {padding:12px 15px;font-size:14px}
+}
+@media(min-width:951px) and (max-width:1130px){
+ html[data-look="cinema"] #start nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px}
+ html[data-look="cinema"] #start nav a {padding-block:11px}
+ html[data-look="magazine"] #start:not([hidden]) {grid-template-columns:minmax(0,1fr) 216px}
+ html[data-look="magazine"] #start .hero {gap:18px}
+ html[data-look="magazine"] #start nav {padding-left:14px}
+ html[data-look="magazine"] #start nav a {font-size:14px}
+ html[data-look="bento"] #start .copy {padding:20px}
+ html[data-look="bento"] #art {right:18px}
+}
+@media(max-width:950px){
+ html[data-look] header {gap:13px;padding:15px 0;align-items:center}
+ html[data-look] header label {min-width:0;width:32%;height:39px;padding-inline:11px}
+ html[data-look] header #shelf {padding:9px 10px;font-size:14px}
+ html[data-look] header .brand {padding:0;font-size:17px}
+ html[data-look="manga"] header .brand {padding:6px 8px}
+ html[data-look="magazine"] header .brand span {font-size:23px}
+ html[data-look] .hub-bar {gap:4px;margin-bottom:14px}
+ html[data-look] .hub-bar button {font-size:13px;gap:6px;padding:8px}
+ html[data-look] #start .hero {min-height:265px;display:grid;grid-template-columns:minmax(0,1fr) 23%;align-items:center;gap:16px;padding:24px;background:var(--ap-surface);color:var(--ap-text)}
+ html[data-look] #start .copy {width:auto;background:none;padding:0}
+ html[data-look] #start #art {position:relative;inset:auto;width:100%;max-width:175px;z-index:auto;filter:none}
+ html[data-look] #start #art img {width:100%;transform:none;border:0}
+ html[data-look] #start h1,html[data-look] #start h1[data-length] {font-size:clamp(23px,3.6vw,32px);line-height:1.15}
+ html[data-look] #start #eyebrow {color:var(--highlight);font-size:11px;letter-spacing:1px}
+ html[data-look] #start #meta {color:var(--ap-text-2);margin-bottom:17px;font-size:14px}
+ html[data-look] #start .watch-actions {max-width:none;gap:8px}
+ html[data-look] #start #action,html[data-look] #start #lastLibrary {font:650 14px/1.3 var(--ap-font);padding:11px 15px}
+ html[data-look] #start #lastLibrary {background:var(--ap-raised);color:var(--ap-text);border:1px solid var(--ap-line-strong)}
+ html[data-look] #start nav {grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+ html[data-look] #start nav a {font-size:14px;gap:8px;padding:13px 10px}
+ html[data-look="cinema"] #start .hero {background:var(--ap-bg);border:1px solid var(--ap-line)}
+ html[data-look="cinema"] #start .hero::before {content:"";position:absolute;inset:0;background:var(--cover,url(../../home/sunset.svg)) center/cover;filter:blur(18px);opacity:.15;pointer-events:none;z-index:-1}
+ html[data-look="cinema"] #start #eyebrow,html[data-look="cinema"] #start nav i {color:var(--ap-warning)}
+ html[data-look="magazine"] #start h1 {font-family:Literata,serif}
+ html[data-look="magazine"] #start .hero {border-block:2px solid var(--ap-text)}
+ html[data-look="manga"] #start .hero,html[data-look="manga"] #start nav a {border:2px solid var(--ap-text);box-shadow:3px 3px var(--ap-text)}
+ html[data-look="arcade"] #start .hero {border:1px solid var(--ap-success);box-shadow:inset 0 0 24px var(--ap-accent-soft)}
+ html[data-look="arcade"] #start nav i {color:var(--ap-success)}
+ html[data-look="bento"] #start .hero {background:linear-gradient(115deg,var(--ap-surface) 40%,var(--ap-accent-soft))}
+ html[data-look="bento"] #start nav a {border-radius:14px;background:var(--ap-surface);color:var(--ap-text)}
+}
+@media(max-width:690px){
+ html[data-look] header {display:grid;grid-template-columns:minmax(0,1fr) auto 38px;gap:10px}
+ html[data-look] header label {width:100%;grid-row:2;grid-column:1/-1;order:initial}
+ html[data-look] header .settings {width:38px;height:38px}
+ html[data-look] header .brand {font-size:15px;gap:5px;justify-self:start}
+ html[data-look] header .brand span {font-size:16px}
+ html[data-look] header .brand img {width:25px}
+ html[data-look="arcade"] header .brand span {font-size:11px}
+ html[data-look] header #shelf {font-size:13px;padding:7px 6px}
+ html[data-look] header #shelf i {display:none}
+ html[data-look] .hub-bar {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 0}
+ html[data-look] .hub-bar button {justify-content:center;gap:4px;padding:7px 2px;font-size:12px}
+ html[data-look] .hub-bar [data-hub=help] {grid-column:span 2;justify-self:start;padding-inline:8px}
+ html[data-look] #homeToggle {gap:5px;margin:0}
+ html[data-look] #start .hero {grid-template-columns:minmax(0,1fr) 26%;gap:12px;padding:17px;min-height:0}
+ html[data-look] #start .copy {display:contents}
+ html[data-look] #start #art {grid-area:1/2/4/3;align-self:center}
+ html[data-look] #start #meta,html[data-look] #start h1,html[data-look] #start #eyebrow {grid-column:1;margin:0;overflow-wrap:anywhere}
+ html[data-look] #start h1[data-length] {font-size:clamp(20px,4.7vw,26px)}
+ html[data-look] #start .watch-actions {grid-column:1/-1;grid-row:4}
+ html[data-look] #start nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+ html[data-look] #start nav a {font-size:13px;padding:12px 8px;gap:6px}
+ html[data-look] #start nav a svg {width:17px}
+ html[data-look] #library h1 {font-size:24px}
+ html[data-look] #title {font-size:18px;letter-spacing:0}
+ html[data-look] .results-head {flex-wrap:wrap}
+ html[data-look] #hubBody input {max-width:100%}
+}
+@media(max-width:390px){
+ html[data-look] header .brand img,.hub-bar button[data-hub] i {display:none}
+ html[data-look] header .brand {font-size:13px}
+ html[data-look] header .brand span {font-size:14px}
+ html[data-look="arcade"] header .brand span {font-size:9px}
+ html[data-look] #start .watch-actions>* {flex:1;justify-content:center;text-align:center;min-width:0}
+ html[data-look] #start #action,html[data-look] #start #lastLibrary {font-size:13px;padding:10px 4px}
+ html[data-look="magazine"] #start #action::after {content:none}
+}
+
+#homeClips .clip-beta {margin:0}
+@media(max-width:520px){#start #homeClips{gap:4px}#homeClips .clip-beta{font-size:9px;padding:2px 3px}}

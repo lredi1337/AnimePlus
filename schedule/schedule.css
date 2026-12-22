@@ -6,6 +6,24 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
+.sch__voicebar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.sch__voicebar .sch__voice {max-width:100%;background:var(--ap-raised);font-family:inherit;cursor:pointer}
+.sch__tracking {display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--ap-text-2);font-size:var(--ap-fs-sm)}
+.sch__tracking input {accent-color:var(--ap-accent)}
+.sch__status:not(:empty) {margin-top:10px;color:var(--ap-text-2);font-size:var(--ap-fs-sm)}
+.sch__dub {font-size:12px;padding:6px;background:var(--ap-raised);border:1px solid var(--ap-line);border-radius:8px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.sch__dub.is-ready {color:var(--ap-success)}
+a.sch__dub.is-ready{text-decoration:none;text-align:center;display:block}
+.sch__card .sch__dub,.sch__card .sch__watch{min-height:34px;max-width:100%;line-height:1.35}
+.sch__card .sch__watch{white-space:normal;overflow-wrap:anywhere}
+.sch__card .sch__title{min-height:2.6em}
+.sch__voicebar .sch__tracking{min-width:0;line-height:1.4}
+.sch__voicebar .sch__tracking input{flex:none}
+.sch__status{overflow-wrap:anywhere}
+.sch__dub:hover {border-color:var(--ap-accent)}
+.sch__watch{font:inherit;font-size:12px;padding:6px;border:1px solid var(--ap-line);border-radius:8px;color:inherit;background:transparent;cursor:pointer}
+.sch__watch:hover,.sch__watch[aria-pressed=true]{border-color:var(--ap-accent);color:var(--ap-accent)}
+.sch__poster .sch__tag {max-width:calc(100% - 42px);text-overflow:ellipsis;overflow:hidden}
 
 .sch { max-width: 1240px; margin: 0 auto; padding: 0 20px 48px; }
 .sch__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 20px 0 0; }
@@ -83,14 +101,13 @@ button { cursor: pointer; }
 .sch__when, .sch__score, .sch__tag { position: absolute; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; background: rgba(0,0,0,.72); color: #fff; }
 .sch__when { left: 6px; bottom: 6px; }
 .sch__when.is-out { background: var(--ap-success); color: #05291c; }
-.sch__when.is-soon { background: var(--ap-accent); }
-.sch__score { right: 6px; bottom: 6px; color: var(--ap-warning); }
+[data-theme="light"] .sch__when.is-out { color: #fff; }
+.sch__when.is-soon { background: var(--ap-accent); color: var(--ap-on-accent); }
+/* Подложка всегда тёмная, поэтому и цвет оценки не зависит от темы */
+.sch__score { right: 6px; bottom: 6px; color: #fbbf24; }
 .sch__tag { left: 6px; top: 6px; }
 .sch__tag.is-mine { background: var(--ap-accent); }
 .sch__tag.is-seen { color: var(--ap-text-2); }
-.sch__hide { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.72); color: #fff; font-size: 14px; line-height: 1; opacity: 0; transition: opacity var(--ap-ease); }
-.sch__card:hover .sch__hide, .sch__card:focus-within .sch__hide, .sch__hide:focus-visible { opacity: 1; }
-.sch__hide:hover { background: var(--ap-accent); }
 .sch__title { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .sch__meta { font-size: 11px; line-height: 1.3; color: var(--ap-text-3); }
 .sch__busy { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; background: rgba(0,0,0,.6); font-size: 12px; font-weight: 700; color: #fff; }
@@ -123,3 +140,21 @@ html.is-embed body { background: transparent; height: 100%; overflow: hidden; }
     .is-embed .sch { top: 12px; bottom: 12px; left: 8px; right: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Действия находятся над карточкой и не меняют высоту ряда. */
+.sch__more{position:absolute;right:6px;top:6px;width:30px;height:30px;border:1px solid #ffffff38;color:white;background:#11121ad9;border-radius:50%;font:700 18px/1 system-ui;padding:0;display:grid;place-items:center}
+.sch__more:hover,.sch__more[aria-expanded=true]{background:var(--ap-accent);color:var(--ap-on-accent)}
+.sch__card:has(.sch__actions:not([hidden])){z-index:4}
+.sch__actions{position:absolute;right:0;top:40px;width:min(216px,calc(100vw - 44px));display:grid;gap:4px;padding:10px;cursor:default;max-height:min(320px,65vh);overflow:auto;background:var(--ap-surface);border:1px solid var(--ap-line);box-shadow:0 12px 32px #0006;border-radius:15px}
+.sch__actions label{display:grid;gap:6px;font-size:12px;color:var(--ap-text-2);padding:2px}
+.sch__actions .sch__plan{font:inherit;font-size:13px;color:var(--ap-text);background:var(--ap-raised);border:1px solid var(--ap-line);padding:8px 6px;border-radius:9px;width:100%;cursor:pointer}
+.sch__actions button,.sch__actions a.sch__dub{padding:8px;border:0;border-radius:8px;text-align:left;font:inherit;font-size:13px;white-space:normal;overflow-wrap:anywhere;background:transparent}
+.sch__actions button:hover,.sch__actions a:hover{background:var(--ap-hover)}
+.sch__actions .sch__hide{border-top:1px solid var(--ap-line);color:var(--ap-text-2)}
+.sch__actions .sch__remove:hover{color:var(--ap-danger)}
+.sch__card.is-following .sch__more::after,.sch__card.has-dub .sch__more::after{content:"";position:absolute;top:-1px;right:-1px;width:8px;height:8px;border:2px solid #191921;border-radius:50%;background:var(--ap-accent)}
+.sch__card.has-dub .sch__more::after{background:#54e9ac}
+.sch__poster .sch__tag{max-width:calc(100% - 46px)}
+@media(hover:hover){.sch__card:not(.has-dub,.is-following):not(:hover,:focus-within) .sch__more[aria-expanded=false]{opacity:0}}
+
+.sch__available{font-size:12px;line-height:1.45;color:var(--ap-text-2);padding:2px 8px 6px;overflow-wrap:anywhere}

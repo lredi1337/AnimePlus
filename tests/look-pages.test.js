@@ -253,3 +253,62 @@ for (const style of STYLES) {
         if (style === 'bento') assert.match(doc.querySelector('.lk').textContent, /3 сайтов/, '«N сайтов» — только найденные');
     });
 }
+
+// Новые экраны 17.0: у каждого стиля свой каркас, а не только перекраска
+test('Home, поп-ап, расписание, настройки и клипы: раскладка каждого стиля подключена последней и меняет конструкцию', () => {
+    const pages = { 'home/home.html': 'home', 'popup/popup.html': 'popup', 'schedule/schedule.html': 'pages', 'options/options.html': 'pages', 'moments/index.html': 'moments', 'moments/editor.html': 'clip-editor' };
+    for (const [page, name] of Object.entries(pages)) {
+        const sheets = [...read(page).matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
+        assert.equal(sheets.at(-1), `../modules/looks/${name}.css`, page);
+        for (const need of ['shared/tokens.css', 'shared/looks.css', 'looks/fonts.css']) assert.ok(sheets.includes(`../modules/${need}`), `${page}: нет ${need}`);
+        assert.match(read(page), /<script src="\.\.\/modules\/shared\/look\.js"><\/script>/, `${page}: вид применяется до отрисовки`);
+    }
+    const areas = { home: ['.hero', '#catalog', 'dialog', '#recent'], popup: ['.vfeatures', '#continueCard', '#liveCard', '#quickRow', '#sitesPanel', '#quickDialog', '.vnav', '.device-link'], pages: ['.sch__card', '.sch__days', '.nav-item', '#watchRows'], moments: ['.intro', '#filter', '#grid', '.tile', '.cover', '.duration', '.heart', '#player'], 'clip-editor': ['.viewer', 'aside', '#length', '#selection'] };
+    for (const [name, list] of Object.entries(areas)) {
+        const css = read(`modules/looks/${name}.css`);
+        assert.ok(!css.includes('[data-look="classic"]'), `${name}: «Классический» описан в CSS страницы`);
+        for (const style of STYLES) {
+            const rules = css.split('\n').filter(l => l.includes(`html[data-look="${style}"]`) && /\{/.test(l));
+            for (const area of list) assert.ok(rules.some(l => l.includes(area)), `${name}: ${style} не оформляет ${area}`);
+            // Редактор клипа обязан помещаться в окно: каркас у него общий, приём стиля — наклон, поля и формы
+            const shape = name === 'clip-editor' ? /grid-template|position:|content:|mask:|transform:|margin:/ : name === 'moments' ? /grid-template|position:|display:|content:|repeating-linear-gradient/ : /grid-template|position:|display:|content:/;
+            assert.ok(rules.some(l => shape.test(l)), `${name}: ${style} меняет только цвета`);
+        }
+    }
+});
+
+// Раньше страницы клипов были раскрашены намертво и не замечали выбранное оформление
+test('клипы: базовые стили берут цвета из переменных оформления', () => {
+    for (const file of ['moments/style.css', 'moments/editor.css']) {
+        const css = read(file);
+        for (const [sel, prop] of [['body', 'background-color'], ['body', 'color'], ['button,input', 'background'], ['a', 'color']]) {
+            const rule = css.split('\n').find(l => l.startsWith(sel) && l.includes('{') && new RegExp(`[{;]${prop}:var\\(--ap-`).test(l));
+            assert.ok(rule, `${file}: ${sel} { ${prop} } не из темы`);
+        }
+    }
+});
+
+test('клипы: карточки одного размера в каждом стиле, ни одна не растягивается баннером', () => {
+    for (const line of read('modules/looks/moments.css').split('\n').filter(l => l.includes('.tile'))) {
+        assert.doesNotMatch(line, /\.tile:(first|last|nth|only)-|grid-(column|row|area): *(span|\d)/, line.slice(0, 120));
+    }
+});
+
+test('фон Кинозала ограничен афишей и не перекрывает поиск или меню', () => {
+    const css = read('modules/looks/home.css');
+    const backdrop = css.split('\n').find(l => l.includes('html[data-look="cinema"] .hero::before {'));
+    assert.match(backdrop, /pointer-events: none/);
+    assert.match(backdrop, /inset: 0/);
+    assert.doesNotMatch(backdrop, /100vw|top: -/);
+    assert.ok(css.split('\n').some(l=>l.includes('html[data-look="cinema"] .hero {') && l.includes('overflow: hidden')));
+});
+
+test('просмотр кадров: место под кадр сразу полного размера, превью размыто', () => {
+    for (const [file, p] of [['home/home.css', 'home'], ['random/random.css', 'rnd'], ['pick/pick.css', 'pk']]) {
+        const rule = (sel) => (read(file).match(new RegExp('\\.' + p + '__viewer-img' + sel + '\\s*\\{([^}]*)\\}')) || [])[1] || '';
+        // Размер не зависит от загруженной картинки: иначе превью 332px прыгает до полного кадра
+        assert.match(rule(''), /(^|[\s;])width:\s*min\(/, file);
+        assert.match(rule(''), /aspect-ratio:\s*16\s*\/\s*9/, file);
+        assert.match(rule('\\.is-preview'), /blur\(\d{1,2}px\)/, file);
+    }
+});

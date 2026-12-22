@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мои клипы (бета) · Anime+</title>
+<link rel="icon" href="../icons/icon48.png">
+<link rel="stylesheet" href="../modules/shared/tokens.css">
+<link rel="stylesheet" href="../modules/shared/looks.css">
+<link rel="stylesheet" href="../modules/looks/fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="../modules/shared/clip-beta.css">
+<link rel="stylesheet" href="../modules/looks/moments.css">
+<script src="../modules/shared/look.js"></script>
+<script defer src="../modules/shared/sites.js"></script><script defer src="store.js"></script><script defer src="page.js"></script>
+</head>
+<body><main>
+<header class="top"><a href="../home/home.html"><img src="../icons/icon48.png" alt="">Anime<span>+</span></a><button id="settings">Хранилище</button></header>
+<div class="intro"><h1>Мои клипы<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small></h1><p id="count" role="status"></p></div>
+<p class="beta-note">Бета-версия. Создание и сохранение клипов могут работать нестабильно. Важные клипы сохраняйте в папку или скачивайте в MP4.</p>
+<section id="pending" hidden><strong id="title"></strong><p id="progress" role="status"></p><button id="commit" hidden>Повторить сохранение</button></section>
+<section id="choice" hidden>
+<h2>Где хранить новые клипы?</h2>
+<div class="options">
+<article><b>На компьютере</b> <em>Рекомендуется</em>
+<p>Видео и сведения о серии останутся в папке после удаления Anime+. Подключите прежнюю папку, чтобы вернуть коллекцию.</p>
+<button id="folder">Выбрать папку</button> <button id="useFolder" hidden>Сохранять в подключённую папку</button></article>
+<article><b>Внутри Anime+</b> <em>Без настройки</em>
+<p>Видео займут место в профиле браузера. При удалении расширения или профиля эти клипы будут потеряны.</p>
+<button id="local">Хранить в Anime+</button></article>
+</div><p>Смена места сохранения не переносит и не удаляет старые записи. Видны клипы подключённой папки и внутреннего хранилища.</p>
+</section>
+<dialog id="warning"><h2>Важно знать</h2><p>При удалении Anime+ или профиля браузера внутренние клипы будут потеряны. Важные видео можно скачать отдельно.</p><button id="accept">Продолжить</button> <button id="cancel">Назад</button></dialog>
+<small id="place"></small> <button id="allow" hidden>Вернуть доступ</button><p id="error" role="alert"></p>
+<div class="bar"><nav id="filter" aria-label="Фильтр клипов"><button data-type="" aria-pressed="true">Все</button><button data-type="fav">Избранное</button></nav>
+<div class="tools"><input type="search" id="search" placeholder="Найти клип" aria-label="Поиск">
+<select id="sort" aria-label="Сортировка"><option value="new">Сначала новые</option><option value="old">Сначала старые</option><option value="title">По названию</option><option value="long">По длительности</option></select>
+<button id="refresh" aria-label="Обновить" title="Обновить">↻</button></div></div>
+<div id="grid"></div>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteName deleteText"><h2 id="deleteTitle">Удалить клип?</h2><b id="deleteName"></b><p id="deleteText"></p><p id="deleteError" role="alert"></p><div class="actions"><button id="keep" autofocus>Отмена</button><button id="confirmDelete">Удалить клип</button></div></dialog>
+<dialog id="edit"><form id="rename"><h2>Название клипа</h2><label id="original" for="caption"></label><input id="caption" maxlength="100" placeholder="Оставьте пустым для сброса"><div class="actions"><button type="button" id="back">Отмена</button><button id="apply">Сохранить</button></div></form></dialog>
+<dialog id="player"><header><b id="name"></b><button id="close">Закрыть</button></header>
+<p id="sub"></p><video controls playsinline></video>
+<div class="jump-actions"><button id="jump">Перейти к моменту</button><a id="download">Скачать MP4</a></div>
+<p id="jumpStatus" role="status"></p></dialog>
+</main></body></html>

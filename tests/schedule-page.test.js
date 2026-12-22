@@ -30,11 +30,17 @@ function week() {
     };
 }
 
-function openSchedule(query, { entries, watching = null, loaded = true, settings = {}, onMessage = () => null, realNavigate = false } = {}) {
+function openSchedule(query, { entries, watching = null, loaded = true, settings = {}, library = {}, onMessage = () => null, realNavigate = false } = {}) {
     const { window: w, sent } = makeContentWindow('<div id="app"></div>', `${PAGE}?${new URLSearchParams(query)}`, {
         onMessage: (msg) => (msg.action === 'get_week_schedule' ? { entries, watching, loaded } : onMessage(msg))
     });
-    const store = { ag_settings: settings };
+    const store = { ag_settings: settings, ag_library_v1:library };
+    const listeners = [];
+    w.chrome.storage.onChanged.addListener = fn => listeners.push(fn);
+    w.updateLocal = patch => {
+        Object.assign(store,patch);
+        listeners.forEach(fn => fn(patch,'local'));
+    };
     w.chrome.storage.local.get = async (keys) => Object.fromEntries(keys.filter(k => k in store).map(k => [k, store[k]]));
     w.chrome.storage.local.set = async (obj) => { Object.assign(store, obj); };
     w.getSettings = async () => store.ag_settings;
@@ -45,6 +51,8 @@ function openSchedule(query, { entries, watching = null, loaded = true, settings
     w.parent.postMessage = (data) => posted.push(data);
     w.eval(read('modules/shared/ext-page.js'));
     w.eval(read('modules/shared/schedule-core.js'));
+    w.eval(read('modules/shared/library.js'));
+    w.eval(read('schedule/voices.js'));
     w.eval(read('schedule/schedule.js'));
     const visited = [];
     if (!realNavigate) w.AgSchedulePage.navigate = (url) => visited.push(url);
@@ -53,6 +61,56 @@ function openSchedule(query, { entries, watching = null, loaded = true, settings
 
 const titles = (doc) => [...doc.querySelectorAll('.sch__title')].map(n => n.textContent);
 const cardOf = (doc, id) => doc.querySelector(`.sch__card[data-id="${id}"]`);
+
+test('локальное расписание: добавить в планы без перехода, отфильтровать и не выдумывать прогресс', async t => {
+    const {entries} = week();
+    const {w,doc,store,visited} = openSchedule({pick:'1',site:'jutsu'},{entries});
+    t.after(() => w.close());
+    await tick();
+    const trigger = cardOf(doc,1).querySelector('.sch__more');
+    trigger.click();
+    assert.equal(trigger.getAttribute('aria-expanded'),'true');
+    assert.equal(store.ag_library_v1[1],undefined);
+    const select = cardOf(doc,1).querySelector('.sch__plan');
+    select.value = 'planned';
+    select.dispatchEvent(new w.Event('change'));
+    await tick();
+    assert.equal(store.ag_library_v1[1].status,'planned');
+    assert.equal(visited.length,0);
+    assert.equal(cardOf(doc,1).querySelector('.sch__tag').textContent,'Запланировано');
+    const mine = doc.querySelector('.sch__chip--soft');
+    assert.equal(mine.hidden,false);
+    mine.click();
+    assert.deepEqual(titles(doc),['Вышедший']);
+});
+
+test('автопроверка озвучки только после включения и только для вышедших серий из списка', async t => {
+    const {entries} = week();
+    const library = {1:{id:1,ru:'Первый',status:'watching'},2:{id:2,ru:'Второй',status:'planned'}};
+    const {w,doc,store} = openSchedule({pick:'1',site:'jutsu'},{entries,library,settings:{voice_priority_list:['Studio A','Studio B']}});
+    t.after(() => w.close());
+    Object.defineProperty(doc,'hidden',{value:false});
+    const calls = [];
+    w.AgScheduleVoices.check = async (entry,name) => {
+        calls.push([entry.id,name]);
+        return {state:'ready',url:'https://ru.yummy-ani.me/catalog/item/1'};
+    };
+    await tick();
+    const select = doc.querySelector('.sch__voice');
+    select.value = 'Studio A';
+    select.dispatchEvent(new w.Event('change'));
+    assert.equal(calls.length,0);
+    assert.ok(!cardOf(doc,2).querySelector('.sch__dub'));
+    doc.querySelector('.sch__tracking input').click();
+    await tick();
+    assert.deepEqual(calls,[[1,'Studio A']]);
+    assert.equal(store.ag_settings.schedule.trackVoice,true);
+    assert.equal(cardOf(doc,1).querySelector('.sch__dub').textContent,'Есть · Studio A');
+    select.value = 'Studio B';
+    select.dispatchEvent(new w.Event('change'));
+    assert.equal(store.ag_settings.schedule.trackVoice,false);
+    assert.equal(calls.length,1);
+});
 
 test('неделя из семи дней, вышедшая серия остаётся в своём дне с меткой «вышла»', async () => {
     const { entries, today } = week();
@@ -175,4 +233,114 @@ test('без сайта в адресе — подсказка', async () => {
     const { doc } = openSchedule({});
     await tick();
     assert.match(doc.getElementById('app').textContent, /значка Anime\+/);
+});
+
+test('Voice watch: no checks until explicit subscription, can cancel from schedule',async t=>{
+    const {entries}=week();
+    const {w,doc,store}=openSchedule({pick:'1',site:'jutsu'},{entries,settings:{voice_priority_list:['Studio']}});
+    t.after(()=>w.close());
+    await tick();
+    const select=doc.querySelector('.sch__voice');
+    select.value='Studio';
+    select.dispatchEvent(new w.Event('change'));
+    const calls=[];
+    w.chrome.runtime.sendMessage=async m=>{
+        calls.push(m);
+        store.ag_voice_watches_v1=m.remove?[]:[{key:w.AgScheduleVoices.watchId(m.entry,m.voice)}];
+        return {success:true};
+    };
+    const button=()=>cardOf(doc,2).querySelector('.sch__watch');
+    assert.equal(calls.length,0);
+    button().click();
+    await tick();
+    assert.equal(calls[0].entry.ep,6);
+    assert.equal(button().getAttribute('aria-pressed'),'true');
+    button().click();
+    await tick();
+    assert.ok(calls[1].remove);
+    assert.equal(button().getAttribute('aria-pressed'),'false');
+});
+
+test('Schedule: exact completed episode updates live, no inferred completion from seek or other episode',async t=>{
+    const {entries}=week();
+    const {w,doc}=openSchedule({pick:'1',site:'jutsu'},{entries,library:{1:{id:1,ru:'Тайтл',status:'watching'}}});
+    t.after(()=>w.close());
+    await tick();
+    const seen=()=>cardOf(doc,1).classList.contains('is-seen');
+    const ts=Date.now();
+    w.updateLocal({ag_shared_progress:{'1#6':{position:0,ts}},ag_finished_episodes_v1:{'1#7':{ts},'1#6':{ts:ts-31*86400000}}});
+    await tick();
+    assert.equal(seen(),false);
+    w.updateLocal({ag_finished_episodes_v1:{'1#6':{ts},'2#6':{ts}}});
+    await tick();
+    assert.equal(seen(),true);
+    assert.equal(cardOf(doc,1).querySelector('.sch__tag').textContent,'Просмотрено');
+    assert.equal(cardOf(doc,2).classList.contains('is-seen'),false);
+});
+
+test('Schedule: ready subscription links directly to the studio without a second check',async t=>{
+    const {entries}=week();
+    const {w,doc}=openSchedule({pick:'1',site:'jutsu'},{entries,settings:{voice_priority_list:['Studio']}});
+    t.after(()=>w.close());
+    await tick();
+    const select=doc.querySelector('.sch__voice');
+    select.value='Studio';
+    select.dispatchEvent(new w.Event('change'));
+    const url='https://ru.yummy-ani.me/catalog/item/example';
+    w.updateLocal({ag_voice_watches_v1:[{key:w.AgScheduleVoices.watchId(entries[0],'Studio'),url}]});
+    await tick();
+    assert.equal(cardOf(doc,1).querySelector('a.sch__dub').href,url);
+    assert.equal(cardOf(doc,1).querySelector('.sch__watch').textContent,'Убрать из подписок');
+});
+
+test('Меню расписания: закрытие без записи, смена статуса и удаление на месте',async t=>{
+    const {entries}=week();
+    const {w,doc,store,visited}=openSchedule({pick:'1',site:'jutsu'},{entries,library:{1:{id:1,ru:'Тест',favorite:true,status:'planned'}}});
+    t.after(()=>w.close());
+    await tick();
+    const el=s=>cardOf(doc,1).querySelector(s);
+    el('.sch__more').click();
+    doc.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.ok(el('.sch__actions').hidden);
+    el('.sch__more').click();
+    el('select').value='watching';
+    el('select').dispatchEvent(new w.Event('change'));
+    await tick();
+    assert.equal(store.ag_library_v1[1].status,'watching');
+    assert.equal(store.ag_library_v1[1].favorite,true);
+    el('.sch__more').click();
+    el('.sch__remove').click();
+    await tick();
+    assert.equal(store.ag_library_v1[1],undefined);
+    assert.equal(visited.length,0);
+});
+
+test('Расписание: личный приоритет AniLiberty не совпадает с AniLibria, повтор запрашивает свежую серию',async t=>{
+    const {entries}=week();
+    const {w,doc}=openSchedule({pick:'1',site:'jutsu'},{entries,settings:{voice_priority_list:['aniliberty','Anilibria']}});
+    t.after(()=>w.close());
+    await tick();
+    let count=0;
+    w.fetch=async url=>({ok:true,json:async()=>({response:url.includes('/api/search') ?
+        [{anime_url:'title',remote_ids:{shikimori_id:1}}] :
+        {remote_ids:{shikimori_id:1},videos:[
+            {number:5,data:{dubbing:'Озвучка AniLiberty'}},
+            {number:6,data:{dubbing:++count===1?'Озвучка AniLibria':'Озвучка AniLiberty (6 эп.)'}}
+        ]}})});
+    const select=doc.querySelector('.sch__voice');
+    select.value='aniliberty';
+    select.dispatchEvent(new w.Event('change'));
+    const card=cardOf(doc,1);
+    card.querySelector('.sch__more').click();
+    const button=card.querySelector('.sch__dub');
+    button.click();
+    await tick();
+    assert.match(button.textContent,/Не найдена/);
+    assert.match(card.querySelector('.sch__available').textContent,/AniLibria/);
+    button.click();
+    await tick();
+    assert.equal(count,2);
+    assert.equal(button.textContent,'Есть · aniliberty');
+    assert.ok(card.classList.contains('has-dub'));
+    assert.ok(card.querySelector('.sch__available').hidden);
 });

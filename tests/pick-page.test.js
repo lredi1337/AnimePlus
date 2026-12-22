@@ -52,9 +52,11 @@ const question = (doc) => doc.querySelector('.pk__bubble h2') && doc.querySelect
 // Главный тайтл крупно, остальные постерами: вместе — подборка по порядку
 const cards = (doc) => [...doc.querySelectorAll('.pk__hero, .pk__card')].map(c => Number(c.dataset.id));
 
-test('окно расширения: значок подбора рядом со случайным аниме открывает страницу подбора', () => {
+test('окно расширения: в Обзоре подбор по вкусу рядом со случайным аниме', () => {
     const html = read('popup/popup.html');
-    assert.match(html, /id="btnRandom"[\s\S]*?<\/button>\s*<button class="bottom-tab" id="btnPick"/);
+    const doc = new (require('jsdom').JSDOM)(html).window.document;
+    assert.equal(doc.querySelector('#page1 .vfeatures #btnPick').nextElementSibling.id, 'btnRandom');
+    assert.ok(doc.querySelector('#page0 #welcome17'));
     assert.match(read('popup/popup.js'), /btnPick[\s\S]*AgSites\.pickPageUrl\(\)/);
     assert.match(read('modules/shared/sites.js'), /pickPageUrl\(\)\s*\{\s*return chrome\.runtime\.getURL\('pick\/pick\.html'\)/);
 });

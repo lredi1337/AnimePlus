@@ -77,3 +77,14 @@ test('зритель ушёл дальше, пока видео грузилос
     await tick(w);
     assert.equal(main.currentTime, 30);
 });
+
+test('Старые метки больше не перематывают уже запущенную серию',()=>{
+    for(const [episode,time,expected] of [['3',0,400],['3',111,400],['4',111,400],['3',1500,400]]){
+        const {w,main,ad,sent}=mount();
+        assert.equal(sent.filter(m=>m.type==='AG_GET_RESUME'&&m.mainVideo).length,1);
+        w.dispatchEvent(new w.MessageEvent('message',{data:{type:'AG_RESUME',time,moment:true,episode},origin:'https://animego.me'}));
+        assert.equal(main.currentTime,expected);
+        assert.equal(ad.currentTime,70);
+        w.close();
+    }
+});

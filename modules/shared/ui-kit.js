@@ -6,6 +6,7 @@
     'use strict';
 
     const PATHS = {
+        clips: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="m3 8-.65-3.1a1 1 0 0 1 .8-1.2l15.6-3a1 1 0 0 1 1.2.8l.55 3L3 8m3-4.8 3 3.4m3-4.5 3 3.3M10 12l5 2.5-5 2.5z"/>',
         calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
         check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
         close: '<path d="m6 6 12 12M18 6 6 18"/>',

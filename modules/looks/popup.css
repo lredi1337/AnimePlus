@@ -1,0 +1,335 @@
+html.home-shiki,html.home-shiki body,html.home-shiki #popupApp,html.home-shiki #extBody{width:100%;height:100%;max-height:none;min-width:0}
+html.home-shiki :is(.header,.vnav,#page0,#page1,#questCard,#rateCard,#sitesPanel,#mirrorCard,#selectorHealth,#page2 .library-links){display:none!important}
+html.home-shiki #page2{padding:0 6px 16px}
+html.home-shiki #page2 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,42%),1fr));gap:16px;max-height:none;overflow:visible;flex:none}
+html.home-shiki #page2 .library-heading h2{display:none}
+html.home-shiki #page2 .library-heading{justify-content:flex-end}
+html.home-shiki .poster-card{min-width:0}
+html.home-shiki #popupApp #extBody{overflow:auto}
+/* 17.0.0 · 33. Чистая главная и отдельный режим управления площадками. */
+#popupApp .header{min-height:55px;gap:11px}
+#popupApp .home-link{display:flex;gap:6px}
+#popupApp .home-link img{width:28px;height:28px}
+#popupApp .home-link small{color:var(--ap-text-2);font-size:14px}
+#popupApp .home-link .logo{font-size:18px}
+#popupApp #sitesToggle{border-radius:var(--ap-radius);background:var(--ap-raised);color:var(--ap-text);box-shadow:none;border:1px solid var(--ap-line);height:32px;animation:none}
+#popupApp #sitesToggle[aria-expanded=true],#popupApp #sitesToggle:hover{background:var(--ap-accent-soft);border-color:var(--ap-accent-line)}
+#sitesIcon{display:flex}
+#sitesIcon svg{width:16px;height:16px}
+#sitesToggle [hidden],#page0 [hidden],#sitesPanel[hidden],#sitesToggle[hidden]{display:none!important}
+#sitesPanel{position:absolute;top:54px;inset-inline:0;bottom:0;margin:0;padding:9px 16px;background:var(--ap-bg);z-index:12;overflow:auto}
+#popupApp.choosing-site{height:576px}
+#sitesPanel .mini-head{margin:0 0 17px}
+.mini-head{display:flex;align-items:center;gap:10px;margin:0 0 9px;min-height:23px;font-size:15px}
+.mini-head strong{margin-right:auto;font-weight:650}
+.mini-head button,#recent17 h3 button,#showRecent{background:none;border:none;color:var(--ap-text-2);font:500 12px var(--ap-font);padding:2px 0;display:inline-flex}
+#sitesPanel #manageSites{padding:6px 10px;background:var(--ap-raised);border-radius:var(--ap-radius);color:var(--ap-text)}
+#sitesPanel #manageSites[aria-pressed=true],.mini-head button:hover,#recent17 h3 button:hover{color:var(--ap-accent)}
+#sitesPanel .sites-grid{gap:12px}
+#sitesPanel .site-tile-open{height:93px;display:flex;align-items:center;justify-content:center;gap:10px;padding:7px 3px;border:1px solid var(--ap-line);border-radius:var(--ap-radius-lg)}
+#sitesPanel .site-tile-name{margin:0;font:600 13px var(--ap-font);letter-spacing:-.15px;color:var(--ap-text);max-width:100%;text-align:center}
+#sitesPanel .site-tile-host,#sitesPanel:not(.managing) .site-switch{display:none}
+#sitesPanel .site-badge{width:34px;height:34px;font:bold 13px var(--ap-font);display:grid;place-items:center;border-radius:11px}
+#sitesPanel .site-tile-open:hover,#sitesPanel .is-current .site-tile-open{background:var(--ap-accent-soft);border-color:var(--ap-accent)}
+#sitesPanel .is-current:before{content:'';position:absolute;left:12px;top:12px;border-radius:50%;width:7px;height:7px;background:var(--ap-accent);z-index:1}
+#sitesPanel.managing .site-switch{right:9px;top:10px}
+#sitesPanel.managing .site-tile-open{padding-top:14px}
+#page0 :is(#liveCard,#continueCard){display:block;isolation:isolate;position:relative;height:150px;min-height:150px;margin:0 14px 12px;background:linear-gradient(90deg,#130f22aa,transparent),url(../../popup/scene0.svg) center/cover;padding:14px;border-radius:var(--ap-radius-lg);border:0;color:white}
+#page0:has(#liveCard:not([hidden])) :is(#continueCard,#welcome17),#page0:not(.with-history):has(#liveCard:not([hidden])) #recent17{display:none}
+#page0 .continue .continue-poster{display:none}
+#page0 .continue .continue-bg{inset:0;opacity:1;z-index:-2;width:100%;height:100%;object-position:center 33%;filter:none;mask-image:linear-gradient(90deg,transparent,#000 75%)}
+#page0 .continue:after{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#110f1ebb,transparent),linear-gradient(transparent 15%,#0d0c1966,#0d0c19a6)}
+#page0 .continue-body{display:block;position:static;color:#fff}
+#page0 .continue-label{font:600 11px var(--ap-font);color:#eee;margin:0 0 5px;letter-spacing:0;text-transform:none}
+#page0 .continue-title{font:700 19px/1.12 var(--ap-font-display,var(--ap-font));letter-spacing:-.45px;color:white;-webkit-line-clamp:2}
+#page0 .continue-meta{font:400 12px var(--ap-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eee;margin-top:3px}
+#page0 .continue .progress{position:absolute;bottom:0;left:0;width:100%;height:4px}
+#page0 .continue .continue-play,#page0 .continue .save33{display:flex;align-items:center;justify-content:center;gap:7px;position:absolute;left:14px;bottom:15px;top:auto;width:135px;height:35px;border:0;border-radius:10px;font:600 13px var(--ap-font);background:var(--ap-accent);color:var(--ap-on-accent)}
+#continuePlay:not(:disabled):after{content:'Продолжить'}
+#page0 .continue .save33{left:157px;width:36px;background:#ffffff29;color:#fff}
+#liveTime{position:absolute;bottom:18px;right:13px;color:#fff;font-size:11px}
+#page0 .continue .shiki-portal-choice{position:absolute;bottom:8px;inset-inline:10px;background:var(--ap-bg);z-index:2;max-height:110px;overflow:auto;color:var(--ap-text)}
+#shortcuts,#episodeTools{margin:0 14px 12px}
+#quickRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#quickRow button,#quickOptions button,#episodeTools button:not(#showRecent){display:flex;align-items:center;gap:8px;font:550 13px var(--ap-font);border:none;color:var(--ap-text);background:transparent}
+#quickRow button{border-radius:var(--ap-radius);background:var(--ap-raised);justify-content:center;flex-direction:column;gap:5px;font-size:12px;height:63px;padding:0}
+#quickRow svg,#quickOptions svg,#episodeTools svg{color:var(--ap-accent)}
+#quickRow button:hover,#quickOptions button:not(:disabled):hover,#episodeTools button:hover{background:var(--ap-hover)}
+#quickDialog{position:fixed;inset:auto 0 0;margin:0 auto;padding:17px;width:100%;max-width:100%;background:var(--ap-bg);color:var(--ap-text);border:none;border-radius:16px 16px 0 0}
+#quickDialog::backdrop{background:#090817ad}
+#quickDialog p{color:var(--ap-text-2);font-size:13px}
+#quickOptions button,#episodeTools button:not(#showRecent){width:100%;padding:12px 4px;border-bottom:1px solid var(--ap-line)}
+#quickOptions button[aria-pressed=true]:after{content:'✓';margin-left:auto;color:var(--ap-accent)}
+#saveQuick{margin-top:12px;width:100%;border:none;border-radius:var(--ap-radius);padding:11px;background:var(--ap-accent);color:var(--ap-on-accent)}
+#quickDialog button:disabled{opacity:.55}
+#page0 #recent17 h3,#episodeTools h3{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin:0 0 7px}
+#recent17:not(.all) .recent-row:nth-child(n+4){display:none}
+#page0 #recent17 .recent-row{grid-template-columns:58px minmax(0,1fr) auto;padding:5px 0;gap:2px 10px;min-height:48px}
+#recent17 .recent-row img{grid-row:1/3;width:58px;height:38px;object-fit:cover;object-position:65% 32%;border-radius:7px}
+#recent17 .recent-row small{grid-column:2}
+#recent17 .recent-row:after{grid-column:3}
+#showRecent{margin-top:8px}
+.vnav button[aria-pressed=true]{border-radius:0;background:linear-gradient(var(--ap-accent-soft),transparent);box-shadow:inset 0 2px var(--ap-accent)}
+#page1 .vfeatures{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+#page1 .vfeatures button{display:flex;align-items:center;flex-direction:row-reverse;justify-content:flex-end;gap:13px;padding:0 13px;width:100%;height:50px;font:550 14px var(--ap-font);background:var(--ap-raised);color:var(--ap-text);mask:none;transform:none;border:0;border-radius:var(--ap-radius)}
+#page1 .vfeatures button:hover{background:var(--ap-hover)}
+#page1 .vfeatures button:before,#page1 .vfeatures button:after,#pickFox{display:none}
+#page1 .vfeatures button>span[data-ap-icon]{display:flex;position:static;margin:0;transform:none;color:var(--ap-accent)}
+#page1 .vfeatures button>span svg{width:22px;height:22px;stroke-width:1.8}
+
+#page0 #liveCard{background:linear-gradient(90deg,#130f22aa,transparent),url(../../popup/scene1.svg) center/cover}
+#episodeTools{margin-bottom:0;position:relative}
+#episodeTools #showRecent{position:absolute;right:0;top:0;margin:0}
+#page0:has(#liveCard:not([hidden])){padding-bottom:0}
+#page0.with-history #recent17{margin-top:12px}
+#quickDialog{max-width:372px}
+#popupApp #page0 #fox17{width:125px}
+#sitesPanel .site-tile-open:focus-visible{outline:2px solid var(--ap-accent)}
+
+/* 34. The popup is 372 × 576. Keep labels and buttons in separate rows,
+   also for large display fonts. Home embeds only the library. */
+html:not(.home-shiki) #popupApp .header{height:56px;padding-block:9px}
+#popupApp .home-link{white-space:nowrap}
+#popupApp .home-link .logo{line-height:1.1;letter-spacing:-.5px}
+#popupApp #siteCurrentName{max-width:94px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#sitesPanel .site-tile{height:93px}
+#sitesPanel .site-tile-name{line-height:18px;white-space:nowrap}
+#sitesPanel .site-tile-open{position:relative}
+#sitesPanel .is-current:before{pointer-events:none}
+#sitesPanel.managing .site-switch{z-index:2}
+#popupApp #extBody{scrollbar-gutter:auto}
+#page0,#page1{padding-bottom:4px}
+#page0 .vsearch{height:36px;min-height:36px;margin-bottom:11px}
+.vsearch input{min-width:0}
+#page0 .continue-title{overflow-wrap:anywhere;max-width:93%;max-height:44px}
+#page0 .continue-label{line-height:14px}
+#page0 .continue-meta{line-height:16px}
+#page0 .continue .continue-play svg{flex:none}
+#page0 .continue .save33{background:#16122299;border:1px solid #ffffff65}
+#page0 .continue .save33:hover{background:#171524}
+#liveTime{line-height:16px;border-radius:4px;background:#101120b8;padding:1px 4px;font:500 11px/16px system-ui;color:white}
+#page0 .continue:after{background:linear-gradient(90deg,#0a0a1bbb,transparent 98%),linear-gradient(#080a1a4a,#090a1a85 57%,#08091a55)}
+#popupApp #page0 #welcome17{height:230px;margin-bottom:15px}
+#popupApp #page0 #fox17{width:45%;right:0}
+#popupApp #page0 #welcome17 strong{max-width:52%;text-wrap:balance}
+#popupApp #page0 #welcome17 span{font:650 13px/18px var(--ap-font)}
+#popupApp #page0 #welcome17:hover span{filter:brightness(1.08)}
+#popupApp #welcome17 strong{font-family:var(--ap-font-display,var(--ap-font));max-width:65%;font-size:19px;line-height:1.2}
+#page0 #recent17 h3,#episodeTools h3,.mini-head{line-height:21px}
+#recent17 h3 button,#showRecent{white-space:nowrap;letter-spacing:0;text-transform:none}
+#page0 #recent17 .recent-row{height:49px;grid-template-rows:19px 16px}
+#recent17 .recent-row small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--ap-text-2);opacity:1}
+#recent17 .recent-row b:has(+small:empty){grid-row:1/3}
+#recent17 .recent-row img{object-position:70% center}
+#episodeTools #voiceLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#quickDialog{border-radius:var(--ap-radius-lg) var(--ap-radius-lg) 0 0}
+#quickOptions button{height:47px}
+#quickOptions button[aria-pressed=true]{color:var(--ap-text)}
+#quickOptions button:disabled{opacity:.74}
+#quickRow button{min-width:0;line-height:16px}
+#quickRow button:focus-visible,#quickDialog button:focus-visible,.vnav button:focus-visible{outline:2px solid var(--ap-accent);outline-offset:-2px}
+#page1 .vfeatures button{position:relative;text-align:left;cursor:pointer;isolation:isolate;line-height:1.2}
+#page1 .vfeatures button>span[data-ap-icon]{flex:none;align-items:center;justify-content:center}
+#page1 .vfeatures button:hover,#quickRow button:hover{box-shadow:inset 0 0 0 1px var(--ap-accent)}
+#page1 #panelMusic{overflow-wrap:anywhere}
+#page1 #panelMusic .track-list{min-width:0}
+#page2 .library-heading{margin-block:5px 12px}
+#page2 .library-heading h2,#page1 h2{line-height:1.28}
+#page2 .library-links .device-link{gap:4px;min-width:0}
+#page2 .profile-main,#page2 .profile-row>*{min-width:0}
+#page2 .profile-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page2 .status-btn,#page2 .filter-pill{white-space:nowrap;font-size:12px}
+#page2 #shiki-logged-out{margin-top:14px;padding:15px;background:var(--ap-surface);border:1px solid var(--ap-line);border-radius:var(--ap-radius-lg)}
+#shiki-logged-out .hint-text{line-height:1.45}
+#shiki-logged-out .hint-text:last-of-type{margin-bottom:0}
+#popupApp .vnav{height:59px;align-items:stretch;padding:4px 5px 5px}
+#popupApp .vnav button{line-height:14px;place-content:center;gap:3px}
+#popupApp .vnav button[aria-pressed=true]{color:var(--ap-accent)}
+#popupApp .vnav svg{display:block}
+#popupApp .mini-head button:hover,#page0 #showRecent:hover{color:var(--ap-accent)}
+#popupApp button:active:not(:disabled){filter:brightness(.93)}
+
+/* Кинозал. Широкий экран, тёплые индикаторы, отрывные корешки билетов. */
+html[data-look="cinema"]{--gold:#ffd184;--ticket:#38271d}
+html[data-look="cinema"][data-theme="light"]{--gold:#854412;--ticket:#ffedcb}
+html[data-look="cinema"] .vsearch{border-radius:20px;background:var(--ap-surface)}
+html[data-look="cinema"] #page0 :is(#continueCard,#liveCard,#welcome17){border-radius:9px;box-shadow:0 5px 12px #0002,inset 0 0 0 1px #ffffff1f}
+html[data-look="cinema"] #page0 .continue:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:repeating-linear-gradient(90deg,#181517 0 6px,#ffffff50 6px 11px,#181517 11px 15px);border-block:2px solid #181517;pointer-events:none}
+html[data-look="cinema"] #page0 .continue-label{font:700 10px/14px "Golos Text",sans-serif;color:#ffdc95;text-transform:uppercase;letter-spacing:1.4px}
+html[data-look="cinema"] #page0 .continue-title{letter-spacing:-.6px}
+html[data-look="cinema"] #page0 .continue .continue-play{background:#fff8ed;color:#1a110f;border-radius:22px}
+html[data-look="cinema"] #page0 .continue .save33{border-radius:50%}
+html[data-look="cinema"] #quickRow button{background:var(--ap-surface);border:1px solid var(--ap-line);border-radius:9px}
+html[data-look="cinema"] :is(#quickRow,#quickOptions,#episodeTools) svg{color:var(--gold)}
+html[data-look="cinema"] #recent17 .recent-row img{border-radius:3px;border-block:3px solid #151416}
+html[data-look="cinema"] #page1 .vfeatures{gap:8px}
+html[data-look="cinema"] #page1 .vfeatures button{height:49px;padding:0 15px 0 0;gap:19px;overflow:hidden;border:1px solid var(--ap-line);border-radius:8px;background:var(--ap-surface);font-size:15px;mask:radial-gradient(circle at 55px 0,transparent 4px,black 4.5px) top/100% 51% no-repeat,radial-gradient(circle at 55px 100%,transparent 4px,black 4.5px) bottom/100% 51% no-repeat}
+html[data-look="cinema"] #page1 .vfeatures button>span[data-ap-icon]{background:var(--ticket);color:var(--gold);width:55px;height:100%;border-right:1px dashed var(--gold)}
+html[data-look="cinema"] #page1 .vfeatures button:after{content:'';display:block;position:absolute;right:16px;top:13px;width:28px;height:24px;opacity:.4;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 8px)}
+html[data-look="cinema"] #sitesPanel .site-tile-open{background:var(--ap-surface);border-radius:8px;gap:12px}
+html[data-look="cinema"] #sitesPanel .site-tile-open:after{content:'';position:absolute;bottom:32px;inset-inline:8px;border-bottom:1px dashed var(--ap-line-strong)}
+html[data-look="cinema"] #sitesPanel .site-tile-open:hover{border-color:var(--gold)}
+html[data-look="cinema"] #sitesPanel .site-badge{border-radius:50%}
+html[data-look="cinema"] #page2 .library-links{padding:10px 12px;background:var(--ap-surface);border-block:3px dotted var(--ap-line-strong)}
+html[data-look="cinema"] #page2 .device-link{color:var(--gold)}
+html[data-look="cinema"] #quickDialog{border-top:3px dotted var(--gold)}
+html[data-look="cinema"] #popupApp .vnav button[aria-pressed=true]{color:var(--gold);background:linear-gradient(var(--ticket),transparent);box-shadow:inset 0 2px var(--gold)}
+
+/* Журнал. Обложка с отдельной колонкой текста и нумерованное оглавление. */
+html[data-look="magazine"]{--ui:"Golos Text",system-ui,sans-serif}
+html[data-look="magazine"] #popupApp .header{border-bottom:3px double var(--ap-text);margin:0 14px 7px;padding-inline:0;height:49px;min-height:49px;gap:8px}
+html[data-look="magazine"] #popupApp .home-link img{display:none}
+html[data-look="magazine"] #popupApp .home-link .logo{font:800 16px Unbounded,sans-serif}
+html[data-look="magazine"] #popupApp #sitesToggle,html[data-look="magazine"] #page0 .vsearch{border:none;border-bottom:1px solid var(--ap-text);background:transparent;font:500 13px var(--ui)}
+html[data-look="magazine"] #page0 :is(#continueCard,#liveCard){background-size: auto 100%;background-position:98% center;border-block:1px solid var(--ap-text);padding:12px 9px}
+html[data-look="magazine"] #page0 .continue:after{background:linear-gradient(90deg,var(--ap-surface) 61%,var(--ap-text) 61% 61.4%,transparent 61.4%)}
+html[data-look="magazine"] #page0 .continue-bg{left:61%;width:39%;mask:none;object-position:center}
+html[data-look="magazine"] #page0 .continue-body{width:58%}
+html[data-look="magazine"] #page0 .continue-label{font:700 10px/14px var(--ui);text-transform:uppercase;letter-spacing:1.1px;color:var(--ap-accent)}
+html[data-look="magazine"] #page0 .continue-title{font:700 18px/1.18 Literata,serif;max-width:100%;color:var(--ap-text)}
+html[data-look="magazine"] #page0 .continue-meta{color:var(--ap-text-2);font:400 12px/16px var(--ui)}
+html[data-look="magazine"] #page0 .continue :is(.continue-play,.save33){border-radius:0;font-family:var(--ui);bottom:13px}
+html[data-look="magazine"] #page0 .continue .continue-play{left:9px;width:126px}
+html[data-look="magazine"] #page0 .continue .save33{left:143px;background:var(--ap-bg);color:var(--ap-text);border:1px solid var(--ap-text);width:32px}
+html[data-look="magazine"] #liveTime{right:8px;font-size:10px}
+html[data-look="magazine"] :is(.mini-head strong,#page0 #recent17 h3,#episodeTools h3){font:650 13px/21px Unbounded,sans-serif;letter-spacing:-.3px}
+html[data-look="magazine"] #quickRow{gap:0;border-block:1px solid var(--ap-text)}
+html[data-look="magazine"] #quickRow button{font:500 12px var(--ui);background:transparent;height:57px}
+html[data-look="magazine"] #quickRow button+button{border-left:1px solid var(--ap-line-strong)}
+html[data-look="magazine"] #recent17 img{border-radius:0;filter:saturate(.65)}
+html[data-look="magazine"] #page1 .vfeatures{counter-reset:issue;gap:0;border-top:2px solid var(--ap-text)}
+html[data-look="magazine"] #page1 .vfeatures button{height:56px;counter-increment:issue;background:transparent;border-bottom:1px solid var(--ap-line-strong);padding:0 3px;flex-direction:row;justify-content:flex-start;font:600 17px Literata,serif}
+html[data-look="magazine"] #page1 .vfeatures button:before{display:block;content:counter(issue,decimal-leading-zero);font:600 16px Unbounded,sans-serif;color:var(--ap-accent);width:35px}
+html[data-look="magazine"] #page1 .vfeatures button>span[data-ap-icon]{margin-left:auto;color:var(--ap-text)}
+html[data-look="magazine"] #sitesPanel .site-tile-open{border:1px solid var(--ap-text);border-top:3px solid var(--ap-text);background:var(--ap-surface)}
+html[data-look="magazine"] #sitesPanel .site-badge{border-radius:0;font:700 12px Unbounded,sans-serif}
+html[data-look="magazine"] #sitesPanel .site-tile-name{font:600 14px/18px Literata,serif}
+html[data-look="magazine"] #page2 .device-link{border-top:2px solid var(--ap-text);font-weight:700}
+html[data-look="magazine"] #page2 .library-heading h2{font-size:20px}
+html[data-look="magazine"] #page2 :is(.status-btn,.filter-btn,.hint-text,.profile-row),html[data-look="magazine"] #quickDialog{font-family:var(--ui)}
+html[data-look="magazine"] #quickDialog{border-top:4px double var(--ap-text)}
+html[data-look="magazine"] #popupApp .vnav{border-top:2px solid var(--ap-text);font-family:var(--ui)}
+html[data-look="magazine"] #popupApp .vnav button{font-family:var(--ui)}
+html[data-look="magazine"] #popupApp .vnav button[aria-pressed=true]{background:var(--ap-text);color:var(--ap-bg);box-shadow:none}
+
+/* Манга. Кадры с растром, контурные кнопки, контрастная полоса навигации. */
+html[data-look="manga"]{--ink:var(--ap-text);--paper:var(--ap-bg);--print:radial-gradient(var(--ap-dots) 1px,transparent 1.2px) 0 0/6px 6px}
+html[data-look="manga"] #popupApp .home-link .logo{background:var(--ink);color:var(--paper);padding:3px 6px;transform:rotate(-3deg);font-size:15px;box-shadow:2px 2px var(--ap-accent)}
+html[data-look="manga"] #popupApp .home-link small{display:none}
+html[data-look="manga"] #popupApp #sitesToggle,html[data-look="manga"] .vsearch{border:2px solid var(--ink);background:var(--paper)}
+html[data-look="manga"] #page0 :is(#continueCard,#liveCard,#welcome17){border:2px solid var(--ink);box-shadow:3px 3px var(--ink);padding:10px 12px}
+html[data-look="manga"] #page0 .continue:after{background:linear-gradient(110deg,#121216 3%,#151519e8 56%,transparent 56%),linear-gradient(110deg,transparent 56%,#fff 56% 57%,transparent 57%),radial-gradient(#0004 1px,transparent 1.2px) 0 0/4px 4px;backdrop-filter:grayscale(1) contrast(1.25)}
+html[data-look="manga"] #page0 .continue-body{width:57%}
+html[data-look="manga"] #page0 .continue-label{display:table;background:#fff;color:#111;font:800 10px/16px Rubik,sans-serif;text-transform:uppercase;padding-inline:6px}
+html[data-look="manga"] #page0 .continue-title{font:850 18px/1.16 Rubik,sans-serif;max-width:100%}
+html[data-look="manga"] #page0 .continue :is(.continue-play,.save33){border-radius:0;border:2px solid #fff;font-weight:800;bottom:12px;box-shadow:2px 2px #111}
+html[data-look="manga"] #page0 .continue .save33{background:#17171b}
+html[data-look="manga"] #quickRow button,html[data-look="manga"] #sitesPanel .site-tile-open,html[data-look="manga"] #page2 .library-links{border:2px solid var(--ink);box-shadow:3px 3px var(--ink);background:var(--paper);font-weight:700}
+html[data-look="manga"] #sitesPanel .site-tile-open{background:var(--print),var(--paper)}
+html[data-look="manga"] #sitesPanel .site-tile-name{background:var(--paper);padding-inline:4px;font-weight:800}
+html[data-look="manga"] #sitesPanel .site-badge{border:2px solid var(--ink);border-radius:0;transform:rotate(-5deg);box-shadow:2px 2px var(--ink)}
+html[data-look="manga"] #page1 h2,html[data-look="manga"] #page2 h2{display:table;background:var(--ink);color:var(--paper);font:900 18px/24px Rubik,sans-serif;padding:2px 8px;box-shadow:3px 3px var(--ap-accent);transform:rotate(-2deg)}
+html[data-look="manga"] #page1 .vfeatures{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+html[data-look="manga"] #page1 .vfeatures button{height:98px;flex-direction:column-reverse;align-items:flex-start;justify-content:space-between;gap:0;padding:10px;border:2px solid var(--ink);background:var(--print),var(--paper);box-shadow:3px 3px var(--ink);font:800 13px/16px Rubik,sans-serif;text-transform:uppercase}
+html[data-look="manga"] #page1 .vfeatures button:after{content:'';display:block;position:absolute;right:3px;top:3px;border:9px solid transparent;border-top-color:var(--ink);border-right-color:var(--ink)}
+html[data-look="manga"] #page1 .vfeatures button>span[data-ap-icon]{color:var(--paper);background:var(--ink);padding:6px;transform:rotate(-5deg);box-shadow:3px 3px var(--ap-accent)}
+html[data-look="manga"] #page1 .vfeatures button:hover,html[data-look="manga"] #quickRow button:hover{box-shadow:3px 3px var(--ap-accent)}
+html[data-look="manga"] #page2 .library-links{padding:7px 10px;margin-bottom:13px}
+html[data-look="manga"] #page2 .device-link{font-weight:850;text-transform:uppercase}
+html[data-look="manga"] #recent17 img{border-radius:0;filter:grayscale(1);border:1px solid var(--ink)}
+html[data-look="manga"] #quickDialog{border-top:4px solid var(--ink)}
+html[data-look="manga"] #popupApp .vnav{border-top:2px solid var(--ink);gap:6px}
+html[data-look="manga"] #popupApp .vnav button{font-weight:700}
+html[data-look="manga"] #popupApp .vnav button[aria-pressed=true]{background:var(--ink);color:var(--paper);box-shadow:inset 0 -4px var(--ap-accent)}
+
+/* Аркада. Пиксельные подписи только на коротких заголовках. */
+html[data-look="arcade"]{--cyan:var(--ap-success);--grid:color-mix(in srgb,var(--cyan) 11%,transparent);--screen:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/17px 17px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/17px 17px}
+html[data-look="arcade"] #popupApp{background:radial-gradient(ellipse 85% 27% at 50% 0,var(--ap-glow),transparent),var(--ap-bg)}
+html[data-look="arcade"] #popupApp .home-link .logo{font:400 12px/18px "Press Start 2P",monospace;color:var(--ap-warning);letter-spacing:-.8px}
+html[data-look="arcade"] #popupApp .home-link small{display:none}
+html[data-look="arcade"] .vsearch{background:var(--ap-surface);border:1px solid var(--cyan);box-shadow:0 0 8px var(--grid)}
+html[data-look="arcade"] #page0 :is(#continueCard,#liveCard,#welcome17){border:1px solid var(--cyan);box-shadow:0 0 12px var(--grid);border-radius:8px}
+html[data-look="arcade"] #page0 .continue:after{background:linear-gradient(90deg,#090226f5,transparent),repeating-linear-gradient(#0b092332 0 1px,transparent 1px 4px),linear-gradient(#15063344,#17073199)}
+html[data-look="arcade"] #page0 .continue-label{color:#74faff;font:700 11px/14px "Exo 2",sans-serif;text-transform:uppercase;letter-spacing:1.1px}
+html[data-look="arcade"] #page0 .progress i{background:repeating-linear-gradient(90deg,#ffdb57 0 8px,#180841 8px 10px)}
+html[data-look="arcade"] #page0 .continue .continue-play{border-radius:6px;background:#ff72b9;color:#210c2d;box-shadow:0 3px #9e256e;font-weight:750}
+html[data-look="arcade"] #page1 h2,html[data-look="arcade"] #page2 h2{font:400 14px/26px "Press Start 2P",monospace;color:var(--ap-warning)}
+html[data-look="arcade"] #page1 .vfeatures{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:var(--screen),var(--ap-surface);padding:10px 10px 14px;border:1px solid var(--ap-line-strong);border-radius:14px}
+html[data-look="arcade"] #page1 .vfeatures button{height:92px;gap:9px;flex-direction:column-reverse;justify-content:center;font-size:14px;font-weight:650;border:1px solid var(--badge);box-shadow:0 3px var(--ap-line-strong);background:var(--ap-surface)}
+html[data-look="arcade"] #page1 .vfeatures button>span[data-ap-icon]{width:38px;height:38px;border-radius:50%;background:var(--badge);color:var(--ap-bg);box-shadow:inset 0 3px #ffffff42,inset 0 -4px #13072d40,0 0 12px color-mix(in srgb,var(--badge) 26%,transparent)}
+html[data-look="arcade"] #page1 .vfeatures button:active{transform:translateY(2px);box-shadow:none}
+html[data-look="arcade"] :is(.vfeatures button,#quickRow button,#sitesPanel li){--badge:var(--cyan)}
+html[data-look="arcade"] :is(.vfeatures button,#quickRow button,#sitesPanel li):nth-child(3n+1){--badge:var(--ap-accent)}
+html[data-look="arcade"] :is(.vfeatures button,#quickRow button,#sitesPanel li):nth-child(3n){--badge:var(--ap-warning)}
+html[data-look="arcade"] #quickRow button,html[data-look="arcade"] #sitesPanel .site-tile-open{border:1px solid var(--ap-line-strong);box-shadow:0 3px var(--ap-line-strong);background:var(--ap-surface)}
+html[data-look="arcade"] #sitesPanel .site-tile-open{background:var(--screen),var(--ap-surface)}
+html[data-look="arcade"] #sitesPanel .site-badge{border-radius:6px;outline:1px solid var(--badge);outline-offset:3px}
+html[data-look="arcade"] #quickRow svg,html[data-look="arcade"] #sitesPanel .site-tile-name{color:var(--badge)}
+html[data-look="arcade"] #quickDialog,html[data-look="arcade"] #page2 .library-links{background:var(--ap-surface);border:1px solid var(--cyan)}
+html[data-look="arcade"] #page2 .library-links{padding:10px;border-radius:10px}
+html[data-look="arcade"] #page2 .device-link{color:var(--cyan);font-weight:700}
+html[data-look="arcade"] #popupApp .vnav button[aria-pressed=true]{background:var(--ap-surface);border-radius:7px;color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan),0 0 12px var(--grid)}
+
+/* Бэнто. Мягкие модули, у каждого действия собственный оттенок. */
+html[data-look="bento"] :is(.vfeatures button,[data-action]){--tone:var(--ap-accent)}
+html[data-look="bento"] :is(#btnRandom,[data-action="Random"]){--tone:var(--ap-danger)}
+html[data-look="bento"] :is(#btnSchedule,[data-action="Schedule"]){--tone:var(--ap-success)}
+html[data-look="bento"] :is(#btnTop,[data-action="Top"]){--tone:var(--ap-warning)}
+html[data-look="bento"] :is(#btnClips,[data-action="Clips"]){--tone:#0089bc}
+html[data-look="bento"] :is(#btnMusic,[data-action="Music"]){--tone:#bd438c}
+html[data-look="bento"] .vsearch{background:var(--ap-surface);border:0;border-radius:24px}
+html[data-look="bento"] #page0 :is(#continueCard,#liveCard,#welcome17){border-radius:22px;box-shadow:0 4px 10px #13172219;padding-top:11px}
+html[data-look="bento"] #page0 .continue-label{display:table;background:#ffffffed;border-radius:15px;padding:3px 9px;color:#241954}
+html[data-look="bento"] #page0 .continue :is(.continue-play,.save33){border-radius:24px}
+html[data-look="bento"] #page0 .continue .continue-play{background:#fff;color:#392774}
+html[data-look="bento"] #quickRow button,html[data-look="bento"] #page1 .vfeatures button{background:color-mix(in srgb,var(--tone) 12%,var(--ap-surface));border-radius:16px}
+html[data-look="bento"] #quickRow svg,html[data-look="bento"] #quickOptions svg{color:color-mix(in srgb,var(--tone) 70%,var(--ap-text))}
+html[data-look="bento"] #page1 .vfeatures{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+html[data-look="bento"] #page1 .vfeatures button{grid-column:span 2;height:104px;padding:13px;justify-content:space-between;align-items:flex-start;gap:3px;flex-direction:column-reverse;font-weight:700;border-radius:19px}
+html[data-look="bento"] #page1 .vfeatures :is(#btnPick,#btnTop,#btnClips){grid-column:span 3}
+html[data-look="bento"] #page1 .vfeatures button>span[data-ap-icon]{width:36px;height:36px;border-radius:12px;background:var(--ap-surface);color:color-mix(in srgb,var(--tone) 70%,var(--ap-text))}
+html[data-look="bento"] #page1 .vfeatures #btnPick{background:#5844d8;color:white}
+html[data-look="bento"] #page1 #pickFox{display:block;right:6px;bottom:29px;width:64px;z-index:-1}
+html[data-look="bento"] #page1 #pickFox svg{display:block;width:100%}
+html[data-look="bento"] #sitesPanel .site-tile-open,html[data-look="bento"] #page2 .library-links{background:var(--ap-surface);border:none;border-radius:19px;box-shadow:0 2px 6px #10142b0d}
+html[data-look="bento"] #sitesPanel .site-tile-open{gap:8px}
+html[data-look="bento"] #sitesPanel .site-badge{width:39px;height:39px;border-radius:14px}
+html[data-look="bento"] #page2 .library-links{padding:12px 15px}
+html[data-look="bento"] #page2 .device-link{font-size:15px}
+html[data-look="bento"] #page0 #recent17 .recent-row{background:var(--ap-surface);padding:5px 10px;height:47px;min-height:47px;border-radius:13px;border:none;margin-bottom:4px}
+html[data-look="bento"] #quickDialog{background:var(--ap-surface)}
+html[data-look="bento"] #popupApp .vnav{margin-inline:12px;padding:5px;border:0;border-radius:20px;background:var(--ap-surface)}
+html[data-look="bento"] #popupApp .vnav button[aria-pressed=true]{border-radius:16px;color:var(--ap-on-accent);background:var(--ap-accent);box-shadow:none}
+
+/* Общие состояния не должны теряться под декоративными рамками. */
+html[data-look] #sitesPanel :is(.is-current .site-tile-open,.site-tile-open:hover){outline:2px solid var(--ap-accent);outline-offset:-2px}
+html[data-look] #page1 .vfeatures button:is(:focus-visible,:hover),html[data-look] #quickRow button:is(:focus-visible,:hover){outline:2px solid var(--ap-accent);outline-offset:-2px}
+html[data-look] #page0 .continue :is(.continue-play,.save33):focus-visible{outline:2px solid white;outline-offset:2px}
+
+/* Shortcuts always retain the action name at 372px. */
+html[data-look="magazine"] #popupApp #page0 #welcome17 strong{font:700 21px/1.2 Literata,serif}
+html[data-look="manga"] #popupApp #page0 #welcome17{background:linear-gradient(120deg,#151515 54%,transparent 54%),var(--print),var(--paper)}
+html[data-look="manga"] #popupApp #page0 #welcome17 strong{font-weight:900;text-transform:uppercase}
+html[data-look="arcade"] #popupApp #page0 #welcome17{background:var(--screen),linear-gradient(120deg,#080527,#471851)}
+html[data-look="bento"] #popupApp #page0 #welcome17{background:linear-gradient(120deg,#4833bc,#9883ff)}
+html[data-look="bento"] #popupApp #page0 #welcome17 span{background:white;color:#392774;border-radius:20px}
+html[data-look="cinema"] #popupApp #page0 #welcome17 span{background:#fff8ed;color:#171411;border-radius:20px}
+html[data-look="cinema"] #page1 .vfeatures button:hover{background:var(--ap-raised)}
+#page1 #panelMusic{padding:10px;background:var(--ap-surface);border-radius:var(--ap-radius);scroll-margin-bottom:8px}
+#page1 #panelMusic .anime-info-header{margin:0 0 8px}
+#page1 #panelMusic .track-name{overflow-wrap:anywhere}
+#page2 .library-links details[open]{margin-bottom:6px}
+#page2 .list .poster-card:focus-within{outline:2px solid var(--ap-accent);outline-offset:1px}
+html[data-look="manga"] #page2 :is(.poster-card,#shiki-logged-out){border:2px solid var(--ap-text);box-shadow:2px 2px var(--ap-text)}
+html[data-look="arcade"] #page2 :is(.poster-card,#shiki-logged-out){border:1px solid var(--ap-line-strong);background:var(--ap-surface)}
+html[data-look="magazine"] #page2 #shiki-logged-out{border-width:2px 0 1px;border-color:var(--ap-text)}
+html[data-look="cinema"] #page2 #shiki-logged-out{border-top:2px solid var(--gold)}
+html[data-look="bento"] #page2 #shiki-logged-out{border:none;box-shadow:0 3px 8px #10142b0d}
+
+/* The badge shares the icon line in the compact three-column launcher. */
+#quickRow [data-action="Clips"] {position:relative}
+#quickRow [data-action="Clips"] svg {margin-inline-end:40px}
+#quickRow .clip-beta {position:absolute;left:50%;top:calc(50% - 18px);margin:0}
+#quickOptions .clip-beta,#page1 #btnClips .clip-beta {margin:0}
+#page0 #liveCard #makeClip {padding:0 3px;gap:4px;font:650 12px/1.1 var(--ap-font);white-space:nowrap}
+#makeClip .clip-beta {font-size:9px;padding:2px 3px;margin:0}

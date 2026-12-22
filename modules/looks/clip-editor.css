@@ -1,0 +1,104 @@
+/* Приёмы стилей в редакторе клипа (moments/editor.html). Подключается последним, «Классический» вид — в moments/editor.css.
+   «Кинозал» — экран со светом и шкала-плёнка, сведения — отрывной билет; «Журнал» — полоса с колонкой редактора слева;
+   «Манга» — панели и косые кнопки; «Аркада» — кинескоп и пульт; «Плитки» — цветные плитки.
+   Высоты экрана и шкалы не меняются: редактор должен помещаться в окно без прокрутки */
+
+/* ===== Кинозал ===== */
+html[data-look="cinema"] header { border: 0; }
+html[data-look="cinema"] h1 { font-weight: 800; }
+html[data-look="cinema"] .viewer { border-color: transparent; background: #06070a; color: #f4f5f7; box-shadow: 0 0 90px -14px rgba(245, 200, 106, .35); }
+html[data-look="cinema"] .transport button { border-color: #ffffff26; border-radius: 999px; background: #1b1e26; }
+html[data-look="cinema"] .transport #play { background: #f5c86a; color: #191204; }
+html[data-look="cinema"] #scrub { accent-color: #f5c86a; }
+/* Билет: вырезы по бокам и линия отрыва над кнопками */
+html[data-look="cinema"] aside { border: 0; -webkit-mask: radial-gradient(circle 11px at 0 66%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 66%, transparent 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 11px at 0 66%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 66%, transparent 98%, #000) right / 51% 100% no-repeat; background: linear-gradient(90deg, var(--ap-line-strong) 50%, transparent 0) 18px 66% / 10px 2px repeat-x, linear-gradient(160deg, color-mix(in srgb, var(--ap-warning) 20%, var(--ap-surface)), var(--ap-surface) 60%); }
+html[data-look="cinema"] aside h2 { color: var(--ap-warning); }
+html[data-look="cinema"] #length { color: var(--ap-warning); }
+html[data-look="cinema"] aside .fill { min-height: 26px; }
+/* Плёнка: перфорация сверху и снизу шкалы */
+html[data-look="cinema"] .track { background: repeating-linear-gradient(90deg, #000 0 7px, #d9d5c8 7px 17px, #000 17px 24px) 0 3px / 100% 7px no-repeat, repeating-linear-gradient(90deg, #000 0 7px, #d9d5c8 7px 17px, #000 17px 24px) 0 calc(100% - 3px) / 100% 7px no-repeat, #000; }
+html[data-look="cinema"] #strip { position: absolute; top: 13px; height: calc(100% - 26px); }
+html[data-look="cinema"] #selection { border-color: #f5c86a; background: #f5c86a1c; }
+html[data-look="cinema"] #selection button { background: #f5c86a; }
+html[data-look="cinema"] #selection button::after { background: #191204; }
+
+/* ===== Журнал ===== */
+html[data-look="magazine"] header { border-bottom-width: 1px; }
+html[data-look="magazine"] header strong { font-style: italic; }
+html[data-look="magazine"] h1 { padding-bottom: 8px; border-bottom: 5px solid var(--ap-text); font-weight: 800; }
+html[data-look="magazine"] #meta { margin-top: 6px; font-style: italic; }
+html[data-look="magazine"] :is(aside, section) { border-width: 0; background: none; }
+html[data-look="magazine"] .viewer { border-width: 0 0 1px; background: none; }
+html[data-look="magazine"] .transport { padding-inline: 0; }
+html[data-look="magazine"] #scrub { width: 100%; margin-inline: 0; }
+html[data-look="magazine"] aside { padding-inline: 0; }
+html[data-look="magazine"] section { padding-inline: 0; border-top: 1px solid var(--ap-text); }
+html[data-look="magazine"] aside h2 { padding-bottom: 8px; border-bottom: 2px solid var(--ap-text); font-weight: 800; }
+html[data-look="magazine"] aside label { font-style: italic; }
+html[data-look="magazine"] aside input { border-width: 0 0 1px; padding-inline: 0; background: none; font-size: 17px; }
+html[data-look="magazine"] .info { padding-block: 6px; border-block: 1px dotted var(--ap-text-3); font-style: italic; }
+html[data-look="magazine"] #length { font: 800 20px Unbounded, sans-serif; }
+html[data-look="magazine"] .primary { background: var(--ap-text); color: var(--ap-bg); font: 600 13px Unbounded, sans-serif; }
+html[data-look="magazine"] .row > b { font-family: Unbounded, sans-serif; }
+html[data-look="magazine"] .help { font-style: italic; }
+html[data-look="magazine"] #selection { background: transparent; }
+@media (min-width: 821px) {
+    html[data-look="magazine"] .layout { grid-template-columns: 290px minmax(0, 1fr); gap: 30px; }
+    html[data-look="magazine"] aside { order: -1; }
+}
+
+/* ===== Манга ===== */
+html[data-look="manga"] header { border-bottom-width: 4px; }
+html[data-look="manga"] h1 { width: fit-content; max-width: 100%; margin-bottom: 8px; padding: 5px 16px; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; transform: rotate(-.8deg); box-shadow: 5px 5px 0 var(--ap-accent); }
+html[data-look="manga"] :is(.viewer, aside, section) { border-width: 4px; border-color: var(--ap-text); }
+html[data-look="manga"] .viewer { box-shadow: 6px 6px 0 var(--ap-accent); }
+html[data-look="manga"] .transport { border-top: 4px solid var(--ap-text); padding-top: 8px; }
+html[data-look="manga"] #scrub { margin-block: 6px; }
+html[data-look="manga"] aside { background: var(--ap-bg) radial-gradient(var(--ap-dots) 1.2px, transparent 1.5px) 0 0 / 6px 6px; }
+html[data-look="manga"] aside h2 { width: fit-content; margin: -18px 0 4px -18px; padding: 7px 16px; background: var(--ap-text); color: var(--ap-bg); }
+html[data-look="manga"] :is(.info, aside label) { color: var(--ap-text); font-weight: 600; }
+html[data-look="manga"] button { font-weight: 700; }
+html[data-look="manga"] :is(.row, .transport) button { transform: skewX(-8deg); }
+html[data-look="manga"] .primary { border-color: var(--ap-text); box-shadow: 4px 4px 0 var(--ap-text); text-transform: uppercase; }
+html[data-look="manga"] .row > b { font-weight: 900; text-transform: uppercase; }
+html[data-look="manga"] #strip { filter: grayscale(1) contrast(1.2); }
+html[data-look="manga"] #selection { border-block-width: 5px; background: repeating-linear-gradient(115deg, transparent 0 13px, rgba(255, 255, 255, .28) 13px 15px); }
+html[data-look="manga"] #length { padding: 2px 12px; border: 3px solid var(--ap-text); border-radius: 50%; background: var(--ap-bg); }
+@media (max-height: 850px) and (min-width: 821px) { html[data-look="manga"] aside h2 { margin: -12px 0 2px -15px; padding-block: 4px; } }
+
+/* ===== Аркада ===== */
+html[data-look="arcade"] header a:first-child { color: var(--ap-warning); font: 14px 'Press Start 2P', monospace; }
+html[data-look="arcade"] h1 { color: var(--ap-warning); text-shadow: 0 0 14px color-mix(in srgb, var(--ap-warning) 45%, transparent); }
+html[data-look="arcade"] .viewer { position: relative; border: 3px solid var(--ap-line-strong); border-radius: 22px 22px 10px 10px; background: linear-gradient(var(--ap-raised), var(--ap-surface)); box-shadow: 0 0 40px color-mix(in srgb, var(--ap-success) 25%, transparent); }
+html[data-look="arcade"] video { width: calc(100% - 24px); margin: 12px 12px 6px; border-radius: 4% / 7%; box-shadow: 0 0 0 3px var(--ap-line-strong); }
+html[data-look="arcade"] .viewer::before { content: "► CLIP"; position: absolute; z-index: 1; top: 30px; left: 36px; color: #86efac; font: 10px/1 'Press Start 2P', monospace; text-shadow: 0 0 8px #22c55e, 0 1px 2px #000; pointer-events: none; }
+html[data-look="arcade"] #scrub { accent-color: var(--ap-success); }
+html[data-look="arcade"] .transport #play { border-color: var(--ap-success); border-radius: 50%; min-width: 40px; height: 40px; padding: 0; color: var(--ap-success); box-shadow: 0 3px 0 var(--ap-success); }
+html[data-look="arcade"] aside h2 { color: var(--ap-success); font: 13px/1.5 'Press Start 2P', monospace; text-transform: uppercase; }
+html[data-look="arcade"] .fields input { background: #05030f; border-color: var(--ap-success); color: #67e8f9; font-weight: 600; }
+html[data-look="arcade"] .info { padding: 9px 12px; border-radius: 6px; background: #05030f; color: #c9c4f2; }
+html[data-look="arcade"] #length { color: #fde047; font: 14px 'Press Start 2P', monospace; }
+html[data-look="arcade"] .primary { border-radius: 6px; font: 11px/1.5 'Press Start 2P', monospace; text-transform: uppercase; box-shadow: 0 5px 0 color-mix(in srgb, var(--ap-accent) 55%, #000); }
+html[data-look="arcade"] .primary:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in srgb, var(--ap-accent) 55%, #000); }
+html[data-look="arcade"] .buttons { margin-top: 4px; }
+html[data-look="arcade"] .row > b { color: var(--ap-warning); }
+html[data-look="arcade"] #selection { border-color: #22d3ee; background: #22d3ee1c; box-shadow: 0 0 18px #22d3ee80; }
+html[data-look="arcade"] #selection button { background: #22d3ee; }
+html[data-look="arcade"] #selection button::after { background: #05030f; }
+html[data-look="arcade"][data-theme="light"] h1 { color: var(--ap-success); text-shadow: none; }
+
+/* ===== Плитки ===== */
+html[data-look="bento"] header { border: 0; }
+html[data-look="bento"] h1 { font-weight: 800; }
+html[data-look="bento"] :is(.viewer, aside, section, dialog) { border-color: transparent; border-radius: 26px; box-shadow: var(--ap-shadow); }
+html[data-look="bento"] video { width: calc(100% - 20px); margin: 10px 10px 0; border-radius: 18px; }
+html[data-look="bento"] button:not(#left, #right) { border-color: transparent; border-radius: 999px; }
+html[data-look="bento"] .transport #play { background: var(--ap-accent); color: var(--ap-on-accent); }
+html[data-look="bento"] aside { background: linear-gradient(160deg, color-mix(in srgb, var(--ap-accent) 26%, var(--ap-surface)), var(--ap-surface) 70%); }
+html[data-look="bento"] aside input { border-color: transparent; background: var(--ap-surface); }
+html[data-look="bento"] .info { padding: 9px 14px; border-radius: 16px; background: var(--ap-surface); }
+html[data-look="bento"] #length { font-size: 18px; font-weight: 800; }
+html[data-look="bento"] section { background: linear-gradient(120deg, color-mix(in srgb, var(--ap-success) 16%, var(--ap-surface)), var(--ap-surface) 55%); }
+html[data-look="bento"] #strip { border-radius: 14px; }
+html[data-look="bento"] .track { border-radius: 14px; }
+html[data-look="bento"] #selection { border-radius: 10px; }

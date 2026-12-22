@@ -231,6 +231,21 @@ test('параллельные отметки и история сохраняю
     assert.equal(t.local.ag_watch_history.length, 2);
 });
 
+test('импорт запрашивает выбранный статус и не смешивает кэши', async () => {
+    const requests = [];
+    const t = loadBg({route:url => {
+        requests.push(new URL(url).searchParams.get('status'));
+        return json([]);
+    }});
+    for (const status of ['watching','rewatching','completed','planned','on_hold','dropped','unknown']) {
+        const result = await t.ctx.getShikiWatchingList(status);
+        assert.equal(result.success,true);
+        const expected = status === 'unknown' ? 'watching' : status;
+        assert.equal(requests.at(-1),expected);
+        assert.ok(Array.isArray(t.local['shiki_list_cache_1_' + expected]));
+    }
+});
+
 test('301 тайтл, пересечение страниц и сбой второй страницы', async () => {
     let fail = false;
     const t = loadBg({ route: url => {
@@ -263,4 +278,36 @@ test('запоздалый ответ профиля не заменяет но�
     } });
     assert.equal((await t.ctx.getShikiStatus()).user.id, 2);
     assert.equal(t.local.shiki_user.id, 2);
+});
+
+test('Home search and paged import use dedicated requests',async ()=>{
+    const {ctx,log}=loadBg({route:url=>url.includes('user_rates')?json([{target_id:35073}]):json([{id:35073,name:'Overlord II',russian:'Повелитель II',aired_on:'2018-01-01'}])});
+    const found=await ctx.homeSearch({query:'Повелитель'});
+    assert.equal(found.items[0].ru,'Повелитель II');
+    assert.equal(new URL(log.requests[0].url).searchParams.get('search'),'Повелитель');
+    const page=await ctx.shikiImportPage({owner:1,status:'completed',importPage:2});
+    assert.match(log.requests[1].url,/status=completed&limit=300&page=2/);
+    assert.equal(page.items[0].animeId,35073);
+    const titles=await ctx.shikiImportTitles({owner:1,ids:[35073]});
+    assert.equal(titles.items[0].name,'Overlord II');
+    await assert.rejects(ctx.shikiImportPage({owner:2,status:'completed',importPage:1}),/account changed/);
+});
+
+test('Import: inline anime, numeric string IDs and HTTP error reporting',async ()=>{
+    const {ctx,log}=loadBg({store:{shiki_user:{id:'5'}},route:url=>url.includes('page=1')?
+        json([{status:'completed',anime:{id:'29803',russian:'Повелитель'}}]):json({},403)});
+    const args={owner:'5',status:'completed',withTitles:true,importPage:1};
+    const res=await ctx.shikiImportPage(args);
+    assert.match(log.requests[0].url,/users\/5\/anime_rates\?status=completed&limit=50&page=1/);
+    assert.equal(res.items[0].animeId,29803);
+    assert.equal(res.items[0].russian,'Повелитель');
+    assert.equal((await ctx.shikiImportPage({...args,importPage:2})).http,403);
+});
+
+test('Formats: only requested IDs and kinds returned, large batches rejected',async ()=>{
+    const {ctx,log}=loadBg({route:()=>json([{id:11,kind:'movie',name:'Title'},{id:22,kind:'special'}])});
+    const result=await ctx.libraryFormats({ids:[11]});
+    assert.deepEqual(structuredClone(result.items),[{id:11,kind:'movie'}]);
+    assert.equal((await ctx.libraryFormats({ids:Array(51).fill(11)})).success,false);
+    assert.equal(log.requests.length,1);
 });

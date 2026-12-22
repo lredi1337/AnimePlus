@@ -41,7 +41,7 @@ function openPage({ cards = [{ anime: ANIME }], siteUrls = {}, settings = {} } =
 const siteButtons = (doc) => [...doc.querySelectorAll('.rnd__site')].map(b => b.dataset.site);
 const NO_ANIMEGO = { sites_enabled: { animego: false } };
 
-test('окно расширения: значок «Случайное аниме» в нижнем ряду рядом с Топом открывает страницу во вкладке', async () => {
+test('окно расширения: из Обзора и с главной Случайное аниме открывается во вкладке', async () => {
     const body = read('popup/popup.html').match(/<body[^>]*>([\s\S]*)<\/body>/)[1].replace(/<script[^>]*><\/script>/g, '');
     const dom = new JSDOM(`<!doctype html><body>${body}</body>`, { url: 'https://example.test/popup.html', runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
@@ -66,10 +66,13 @@ test('окно расширения: значок «Случайное аним�
     for (const f of ['credentials.js', 'config.js', 'modules/shared/sites.js', 'modules/shared/music-link.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'popup/popup.js']) w.eval(read(f));
     // DOMContentLoaded jsdom шлёт сам
     await tabKnown;
-    await until(() => { w.document.getElementById('btnRandom').click(); return opened.length > 0; });
+    w.eval(read('popup/navigation.js'));
+    w.document.querySelector('[data-page="1"]').click();
+    assert.equal(w.document.getElementById('page1').hidden, false);
+    w.document.getElementById('btnRandom').click();
+    assert.equal(opened.length, 1);
     assert.equal(opened[0], 'chrome-extension://x/random/random.html');
-    assert.ok(w.document.getElementById('btnRandom').closest('.bottom-tabs'));
-    assert.equal(w.document.getElementById('btnRandom').previousElementSibling.id, 'btnTop');
+    assert.ok(w.document.getElementById('btnRandom').closest('#page1 .vfeatures'));
     w.close();
 });
 

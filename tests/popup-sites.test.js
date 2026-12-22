@@ -60,10 +60,10 @@ async function openPopup({ url, store = {}, pageSite = null, grant = true }) {
 const tiles = (d) => [...d.querySelectorAll('#sitesList .site-tile')];
 const visible = (el) => !!el && !el.hidden && !el.closest('[hidden]');
 
-test('список сайтов свёрнут, кнопка «Выбрать сайт» подсвечена, пока её не открывали', async () => {
+test('список сайтов свёрнут, кнопка «Сайты» подсвечена, пока её не открывали', async () => {
     const { w, d } = await openPopup({ url: 'chrome://newtab/' });
     const toggle = d.getElementById('sitesToggle');
-    assert.equal(d.getElementById('siteCurrentName').textContent, 'Выбрать сайт');
+    assert.equal(d.getElementById('siteCurrentName').textContent, 'Сайты');
     assert.ok(toggle.classList.contains('is-hint'));
     assert.ok(!visible(d.getElementById('sitesPanel')));
     toggle.click();
@@ -143,4 +143,38 @@ test('плитка переезжающего сайта ведёт на пос�
     const { d, opened } = await openPopup({ url: 'chrome://newtab/', store: { ag_site_home: { animevost: 'https://v14.vost.pw' } } });
     tiles(d).find(t => t.dataset.site === 'animevost').querySelector('.site-tile-open').click();
     assert.deepEqual(opened, ['https://v14.vost.pw']);
+});
+
+test('Выбор сайта и управление разделены, Escape возвращает доступ к странице',async()=>{
+    const {w,d}=await openPopup({url:'chrome://newtab/'});
+    const el=id=>d.getElementById(id);
+    el('sitesToggle').click();
+    assert.equal(el('extBody').inert,true);
+    el('manageSites').click();
+    assert.ok(el('sitesPanel').classList.contains('managing'));
+    d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.equal(el('extBody').inert,false);
+    assert.equal(el('sitesPanel').hidden,true);
+    el('sitesToggle').click();
+    assert.equal(el('manageSites').getAttribute('aria-pressed'),'false');
+    w.close();
+});
+
+test('Предупреждение о разметке закрывается крестиком и возвращается только при новой поломке', async () => {
+    const store = { ag_selector_health: { yummyanime_tv: { missing: ['player'], ts: Date.now() } } };
+    const url = 'https://example.com/';
+    const box = (env) => env.w.document.getElementById('selectorHealth');
+    const first = await openPopup({ url, store });
+    assert.ok(await until(() => !box(first).hidden));
+    box(first).querySelector('.health-close').click();
+    assert.equal(box(first).hidden, true);
+    await tick();
+
+    const again = await openPopup({ url, store });
+    await tick(200);
+    assert.equal(box(again).hidden, true);
+
+    store.ag_selector_health.yummyanime_tv = { missing: ['player', 'playerTabs'], ts: Date.now() };
+    const changed = await openPopup({ url, store });
+    assert.ok(await until(() => !box(changed).hidden));
 });

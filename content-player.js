@@ -223,6 +223,7 @@
     // Первым в кадре бывает пустой служебный элемент video: серия идёт в fp-engine
     const keyVideo = () => player.video() || document.querySelector('video');
     document.addEventListener('keydown', (e) => {
+        if (globalThis.AgClip?.editing(player.video())) return;
         // Поля ввода плеера (поиск серии) получают клавиши как обычно
         if (e.composedPath().some(n => n.tagName === 'INPUT')) return;
 
@@ -312,6 +313,7 @@
 
     // Запомненная скорость: плеер сбрасывает её на новой серии, а новый плеер начинает с 1x. Реклама идёт как есть
     function keepSpeed(v) {
+        if (globalThis.AgClip?.editing(v)) return;
         const rate = Number(settings.playbackRate) || 1;
         if (!v || v !== keyVideo() || player.adState(v) !== 'none' || v.playbackRate === rate) return;
         v.playbackRate = rate;
@@ -391,6 +393,7 @@
 
         let lastTimeUpdate = 0;
         v.addEventListener('timeupdate', () => {
+            if (globalThis.AgClip?.editing(v)) return;
             const now = Date.now();
             if (now - lastTimeUpdate < 500) return;
             lastTimeUpdate = now;
@@ -528,6 +531,7 @@
     };
 
     const onPlayerChange = () => {
+        if (globalThis.AgClip?.editing(player.video())) return;
         checkAndClickPlayButton();
 
         const v = isKodik ? document.querySelector('video') : player.video();
@@ -656,8 +660,11 @@
     // Звук, ход просмотра и место остановки (modules/player/frame/sound.js, progress.js)
     const sound = globalThis.AgFrameSound.create({ getSettings: () => settings, adState: (v) => player.adState(v) });
     const MIN_EPISODE_SEC = globalThis.AgFrameProgress.MIN_EPISODE_SEC;
+    let clipSeek;
+    const jumping = () => clipSeek && Date.now() < clipSeek.deadline;
     globalThis.AgFrameProgress.start({
         player, isKodik, link, sound, audioSkip,
+        jumping,
         getEpisode: () => getLocalEpisodeData(),
         takePendingSeek: () => {
             const seek = pendingSeek;
@@ -693,11 +700,95 @@
         }
         return false;
     };
+    const CLIP_VOICE_MS = 6000;
+    const CLIP_CALM_MS = 2400;
+    const CLIP_LISTS_MS = 10000;
+    // The site retries while the visible frame loads. Never rewind a completed jump.
+    window.addEventListener('message', e => {
+        const m = e.data;
+        if (m?.type !== 'AG_CLIP_SEEK' || e.source !== window.top || !isParentSiteOrigin(e.origin) ||
+            !isShown() || document.hidden || !Number.isFinite(m.time) || m.time < 0 ||
+            !m.id || !(m.deadline > Date.now()) || m.deadline > Date.now() + 31000) return;
+        if (clipSeek?.id !== m.id) clipSeek = { id: m.id, until: 0, started: 0, at: Date.now(), calmAt: 0 };
+        const state = clipSeek;
+        if (state.done) return;
+        state.deadline = Date.now() + 2500;
+        if (state.until > Date.now()) return;
+        const v = player.video();
+        const ad = !!v && player.adState(v) !== 'none';
+        if (!state.alive || (ad && !state.ad)) {
+            state.alive = true;
+            state.ad = ad;
+            toTop({ type: 'AG_CLIP_ALIVE', id: m.id, ad });
+        }
+        if (ad) return;
+        // Как при обычном запуске: нажатие в списках, пока чужой плеер подключает видео, ломает его одноразовую ссылку
+        if (!isKodik && player.hasLists()) {
+            const noLists = !m.selected && !player.read('episodes').length && Date.now() - state.at < CLIP_LISTS_MS;
+            if (noLists || !player.listsStable(v)) {
+                state.calmAt = 0;
+                return;
+            }
+            state.calmAt = state.calmAt || Date.now();
+            if (Date.now() - state.calmAt < CLIP_CALM_MS) return;
+        }
+        const start = () => {
+            if (Date.now() - state.started < 3500) return;
+            state.started = Date.now();
+            player.start(v);
+        };
+        const choose = (kind, label) => {
+            if (!label) return false;
+            const list = player.read(kind);
+            const item = list.find(o => String(o.label) === String(label) || o.title === label);
+            if (!item) return kind !== 'voices' && list.length > 1;
+            if (item.selected) return false;
+            if (state.picking !== kind) {
+                state.picking = kind;
+                state.pickedAt = Date.now();
+                state.calmAt = 0;
+                if (kind === 'voices') globalThis.AgFrameVoice.keepForClip(label);
+                player.choose(kind, item.index);
+                state.until = Date.now() + 1500;
+                state.video = null;
+            }
+            // Озвучка так и не включилась (её нет у этой серии): момент важнее, идём с той, что есть
+            return kind !== 'voices' || Date.now() - state.pickedAt < CLIP_VOICE_MS;
+        };
+        // Клип без сезона: у чужих плееров сезон называет страница, как при обычном запуске
+        if (choose('seasons', m.season || (!isKodik && m.wanted)) || choose('voices', m.voice) ||
+            (!m.selected && choose('episodes', m.episode))) return;
+        if (!v) { start(); return; }
+        if (!m.selected && String(getKodikEpisode() || '1') !== m.episode) return;
+        if (!Number.isFinite(v.duration) || v.duration < 60 || v.readyState < 1) {
+            if (v.paused) start();
+            return;
+        }
+        if (v.seeking || m.time > v.duration + 0.25) return;
+        const target = Math.min(m.time, v.duration - 0.1);
+        if (v !== state.video || Math.abs(v.currentTime - target) > 1.5) {
+            state.video = v;
+            pendingSeek = null;
+            v.currentTime = target;
+            return;
+        }
+        if (v.paused && !state.playing) {
+            state.playing = true;
+            v.play().catch(err => {
+                if (err.name === 'NotAllowedError') sound.muteUntilAction(v);
+                else start();
+            }).finally(() => { state.playing = false; });
+        }
+        if (!v.paused && v.readyState >= 2) {
+            state.done = true;
+            toTop({ type: 'AG_CLIP_READY', id: m.id });
+        }
+    });
     const openWantedEpisode = async ({ season, last }) => {
         const watching = () => player.started(player.video());
         // Скрытая вкладка плеера на сайте подождёт, пока зритель её откроет
         while (!isShown()) await new Promise(r => setTimeout(r, START_STEP_MS));
-        if (!await waitStable() || watching()) return;
+        if (!await waitStable() || watching() || clipSeek) return;
         const wanted = player.read('seasons').find(o => o.label === String(season));
         if (wanted && !wanted.selected) {
             player.choose('seasons', wanted.index);
@@ -710,7 +801,7 @@
         voice.select();
         if ((player.read('voices').find(o => o.selected) || {}).title !== voiceBefore) await settle();
         // Плеер сменили: серию выберет передача места
-        if (watching() || takeover.pending()) return;
+        if (watching() || takeover.pending() || clipSeek) return;
         const list = player.read('episodes');
         const stopped = last ? list.findIndex(o => o.label === String(last.episode)) : -1;
         const target = stopped >= 0 ? list[last.finished ? Math.min(stopped + 1, list.length - 1) : stopped] : list[0];
@@ -806,6 +897,13 @@
             getTimings: () => skipData,
             toggleFs: () => sendFs('toggle'),
             openSettings: () => chrome.runtime.sendMessage({ action: 'open_settings' }).catch(() => {}),
+            clipContext: () => ({
+                player:player.id,
+                episode:String(getLocalEpisodeData()?.current || ''),
+                voice:playerShell?.current('voices')?.title || '',
+                season:player.read('seasons').find(o=>o.selected)?.label || ''
+            }),
+            clipRanges: context=>chrome.runtime.sendMessage({action:'clip_ranges',episode:context.episode,season:context.season}),
             onVoicePicked: (name) => voice.remember(name),
             takingOver: takeover.takingOver,
             onOwnVoiceChange: takeover.keepPlaceOnVoice,
@@ -818,6 +916,7 @@
                 switchTipSeen: async () => (await globalThis.AgGuide.read()).switchTipDone,
                 demo: globalThis.AgGuide.switchDemo
             } : null,
+            stalled: time => toTop({ type:'AG_STALL', episode:getLocalEpisodeData()?.current, time }),
             sitePick: (kind, index) => toTop({ type: 'AG_SHELL_PICK', kind, index }),
             refreshSite: () => toTop({ type: 'AG_SHELL_GET' }),
             reloadPage: () => toTop({ type: 'AG_RELOAD_PAGE' }),

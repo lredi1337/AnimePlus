@@ -57,6 +57,83 @@
         let loadedAt = 0;
         let paintedAt = 0;
         let scrolledToToday = false;
+        let records = {};
+        const finishedKey = 'ag_finished_episodes_v1';
+        let finished = {};
+        let shelfVersion = 0;
+        const lib = window.AgLibrary;
+        const voiceResults = new Map();
+        const voiceOptions = [...new Set((Array.isArray(settings.voice_priority_list) ? settings.voice_priority_list : []).filter(v => typeof v === 'string' && v.trim()))];
+        const voice = h('select', {class:'sch__chip sch__voice', 'aria-label':'Проверка озвучки на YummyAnime'},
+            h('option',{value:''},'Озвучка на YummyAnime'),
+            voiceOptions.map(v => h('option',{value:v},v)));
+        voice.hidden = !voiceOptions.length || !window.AgSites.isEnabled(settings,'yummy_ru');
+        if (!voice.hidden && voiceOptions.includes(f.voice)) voice.value = f.voice;
+        const tracking = h('input',{type:'checkbox'});
+        const follow = h('label',{class:'sch__tracking',title:'Проверять вышедшие серии из вашего списка на YummyAnime каждые 15 минут'},tracking,'Проверять мой список, пока открыто расписание');
+        tracking.checked = !!voice.value && f.trackVoice === true;
+        follow.hidden = !voice.value;
+        voice.addEventListener('change', () => {
+            follow.hidden = !voice.value;
+            tracking.checked = false;
+            change({voice:voice.value,trackVoice:false});
+        });
+        tracking.onchange = () => change({trackVoice:tracking.checked});
+        const statusLine = h('div',{class:'sch__status',role:'status'});
+        const voices = window.AgScheduleVoices;
+        let watches = [];
+        async function loadWatches() {
+            watches = (await chrome.storage.local.get([voices.key]))[voices.key] || [];
+            if (data) paint();
+        }
+        function watchButton(entry) {
+            const studio = voice.value;
+            const key = voices.watchId(entry,studio);
+            const watch = watches.find(r => r.key === key);
+            const button = h('button',{type:'button',class:'sch__watch','aria-pressed':String(!!watch),
+                title:studio + ' · фоновая проверка на YummyAnime до 14 дней. Результат появится на значке Anime+.'},
+                watch ? (watch.url ? 'Убрать из подписок' : 'Отменить подписку') : 'Следить в фоне');
+            button.setAttribute('aria-label',button.textContent + ' · ' + (entry.russian || entry.name) + ' · серия ' + entry.ep + ' · ' + studio);
+            button.onclick = async event => {
+                event.stopPropagation();
+                button.disabled = true;
+                try {
+                    const {id,ep,at,russian,name} = entry;
+                    const result = await chrome.runtime.sendMessage({action:'voice_watch',entry:{id,ep,at,russian,name},
+                        voice:studio,remove:watch?.key});
+                    if (!result?.success) {
+                        statusLine.textContent = result?.full ? 'Уже есть 30 подписок. Уберите лишние в окне Anime+.' : 'Не удалось изменить подписку.';
+                        return;
+                    }
+                    await loadWatches();
+                    statusLine.textContent = watch ? 'Подписка отменена.' : 'Проверяем в фоне до 14 дней. Следите за значком Anime+.';
+                } catch { statusLine.textContent = 'Не удалось изменить подписку.'; }
+                finally { button.disabled = false; }
+            };
+            return button;
+        }
+
+        function combine() {
+            const mine = {...data.remote};
+            for (const item of Object.values(records)) {
+                if (item.status === 'planned' || item.status === 'watching' || item.favorite) {
+                    if (!Object.hasOwn(mine,item.id)) mine[item.id] = null;
+                }
+            }
+            data.watching = (data.remote || Object.keys(mine).length) ? mine : null;
+        }
+        async function updateShelf() {
+            const version = ++shelfVersion;
+            try {
+                const [items,local] = await Promise.all([lib.read(),chrome.storage.local.get([finishedKey])]);
+                if (version !== shelfVersion) return;
+                records = items;
+                finished = local[finishedKey] || {};
+                if (data) { combine(); paint(); }
+            } catch {
+                statusLine.textContent = 'Не удалось прочитать локальную библиотеку.';
+            }
+        }
 
         document.documentElement.classList.toggle('is-embed', ctx.embed);
         const save = () => { Promise.resolve(window.agPatchSettings({ schedule: f })).catch(() => {}); };
@@ -112,7 +189,7 @@
 
         // ---------- Быстрые фильтры и панель ----------
         const days = h('nav', { class: 'sch__days', 'aria-label': 'Дни недели' });
-        const mineChip = h('button', { class: 'sch__chip sch__chip--soft', type: 'button', hidden: '', title: 'Тайтлы из списка «Смотрю» на Shikimori' }, 'Мой список');
+        const mineChip = h('button', { class: 'sch__chip sch__chip--soft', type: 'button', hidden: '', title: 'Смотрю, запланированное и избранное из Anime+ и список «Смотрю» Shikimori' }, 'Мой список');
         const freshChip = h('button', { class: 'sch__chip sch__chip--soft', type: 'button', title: 'Тайтлы, которые начались в последние три месяца' }, 'Новинки сезона');
         const typeBox = h('span', { style: 'display:contents' });
         const filtersBtn = h('button', { class: 'sch__chip', type: 'button', 'aria-expanded': 'false' });
@@ -164,7 +241,8 @@
         const scroll = h('div', { class: 'sch__scroll' },
             days,
             h('div', { class: 'sch__quick' }, mineChip, freshChip, h('span', { class: 'sch__sep', 'aria-hidden': 'true' }), typeBox, h('span', { class: 'sch__sep', 'aria-hidden': 'true' }), filtersBtn, count),
-            panel, feed, note);
+            h('div',{class:'sch__voicebar',hidden:voice.hidden},voice,follow),
+            statusLine, panel, feed, note);
         const app = document.getElementById('app');
         app.replaceChildren(
             h('header', { class: 'sch__head' },
@@ -196,11 +274,152 @@
                 h('a', { href: `https://shikimori.io/animes/${entry.id}`, target: '_blank', rel: 'noopener' }, 'Shikimori ↗')));
         };
 
+        function voiceButton(entry) {
+            const studio = voice.value;
+            const ready = watches.find(r => r.key === voices.watchId(entry,studio) && r.url);
+            if (ready && window.AgSites.byUrl(ready.url)?.id === 'yummy_ru' && ready.url.startsWith('https://')) {
+                const link = h('a',{class:'sch__dub is-ready',href:ready.url,target:'_blank',rel:'noopener',
+                    title:'Открыть на YummyAnime · ' + studio + ' · серия ' + entry.ep},'Смотреть · ' + studio + ' ↗');
+                link.onclick = e => e.stopPropagation();
+                link.needsCheck = () => false;
+                return link;
+            }
+            const key = JSON.stringify([entry.id,entry.ep,studio]);
+            const button = h('button',{type:'button',class:'sch__dub'});
+            const paintResult = result => {
+                const messages = {ready:'Есть · ' + studio, unlisted:'Не найдена · ' + studio, missing:'Тайтл не найден',
+                    unknown:'Нет данных · повторить', disabled:'YummyAnime выключен', pending:'Проверяем…'};
+                button.textContent = messages[result?.state] || 'Проверить · ' + studio;
+                button.title = 'YummyAnime · ' + entry.ep + ' серия · ' + studio;
+                button.disabled = result?.state === 'pending';
+                button.classList.toggle('is-ready',result?.state === 'ready');
+                const notice = button.parentElement?.querySelector('.sch__available');
+                if (notice) {
+                    notice.hidden = result?.state !== 'unlisted';
+                    notice.textContent = result?.available?.length ? 'На YummyAnime есть · ' + result.available.join(', ') :
+                        'На YummyAnime пока нет данных об этой серии.';
+                }
+                const card = button.closest('.sch__card');
+                if (card) card.classList.toggle('has-dub',result?.state === 'ready');
+            };
+            const previous = voiceResults.get(key);
+            if (previous?.until < Date.now()) voiceResults.delete(key);
+            button.refreshState = () => paintResult(voiceResults.get(key));
+            button.refreshState();
+            button.runCheck = async (manual = false) => {
+                if (button.disabled) return;
+                const existing = voiceResults.get(key);
+                if (existing?.state === 'ready' && existing.until > Date.now()) {
+                    return;
+                }
+                paintResult({state:'pending'});
+                const result = await window.AgScheduleVoices.check(entry,studio,manual).catch(() => ({state:'unknown'}));
+                voiceResults.set(key,{...result,until:Date.now()+600000});
+                paintResult(result);
+                if (!button.isConnected && voice.value === studio) paint();
+            };
+            button.onclick = e => {
+                e.stopPropagation();
+                const existing = voiceResults.get(key);
+                if (existing?.state === 'ready' && existing.until > Date.now()) {
+                    window.open(existing.url,'_blank','noopener');
+                } else button.runCheck(true);
+            };
+            button.needsCheck = () => (voiceResults.get(key)?.until || 0) <= Date.now();
+            return button;
+        }
+
+        let running = false;
+        async function checkMine() {
+            if (running || !tracking.checked || document.hidden || !voice.value) return;
+            running = true;
+            try {
+                while (tracking.checked && !document.hidden) {
+                    const next = [...feed.querySelectorAll('.is-mine:not(.is-seen) .sch__dub')].find(b => !b.disabled && b.needsCheck());
+                    if (!next) break;
+                    await next.runCheck();
+                }
+            } finally { running = false; }
+        }
+
+        function closeActions(focus = false) {
+            const open = feed.querySelector('.sch__actions:not([hidden])');
+            if (!open) return;
+            open.hidden = true;
+            const trigger = open.parentElement.querySelector('.sch__more');
+            trigger.setAttribute('aria-expanded','false');
+            if (focus) trigger.focus();
+        }
+        document.addEventListener('click',e=>{
+            if (!e.target.closest('.sch__more,.sch__actions')) closeActions();
+        },true);
+        document.addEventListener('keydown',e=>{
+            if (e.key === 'Escape' && feed.querySelector('.sch__actions:not([hidden])')) {
+                e.stopImmediatePropagation();
+                closeActions(true);
+            }
+        },true);
+        function addActions(card,entry,title,hide,out,seen) {
+            const saved = records[entry.id];
+            const trigger = h('button',{type:'button',class:'sch__more','aria-expanded':'false',
+                'aria-label':'Действия · '+title,title:'Библиотека и действия'},'⋯');
+            const panel = h('div',{class:'sch__actions',hidden:true,role:'group','aria-label':'Действия · '+title});
+            const select = h('select',{class:'sch__plan','aria-label':'Статус на устройстве · '+title},
+                h('option',{value:'',disabled:true},'Выбрать статус…'),
+                Object.entries(lib.statuses).map(([key,label])=>h('option',{value:key},label)));
+            select.value = saved?.status || '';
+            panel.append(h('label',{},'На устройстве',select));
+            const update = async status => {
+                if (select.disabled) return;
+                select.disabled = true;
+                try {
+                    await lib.change(saved || entry,status ? {status} : null);
+                    await updateShelf();
+                    statusLine.textContent = (status ? lib.statuses[status] : 'Убрано с устройства')+' · '+title;
+                } catch {
+                    select.disabled = false;
+                    select.value = saved?.status || '';
+                    statusLine.textContent = 'Не удалось изменить библиотеку.';
+                }
+            };
+            select.onchange = () => { if (select.value) update(select.value); };
+            if (saved) {
+                const remove = h('button',{type:'button',class:'sch__remove'},'Убрать из библиотеки');
+                remove.onclick = () => update(null);
+                panel.append(remove);
+            }
+            if (voice.value) {
+                if (out) {
+                    const check = voiceButton(entry);
+                    panel.append(check,h('small',{class:'sch__available',role:'status',hidden:true}));
+                    check.refreshState?.();
+                }
+                if (!seen || watches.some(r=>r.key === voices.watchId(entry,voice.value))) panel.append(watchButton(entry));
+            }
+            panel.append(hide);
+            panel.onclick = e=>e.stopPropagation();
+            trigger.onclick = e=>{
+                e.stopPropagation();
+                const show = panel.hidden;
+                closeActions();
+                if (!show) return;
+                trigger.setAttribute('aria-expanded','true');
+                panel.hidden = false;
+                panel.style.left = card.getBoundingClientRect().right < panel.offsetWidth + 12 ? '0' : '';
+                panel.scrollIntoView?.({block:'nearest'});
+                if (e.detail === 0) select.focus({preventScroll:true});
+            };
+            card.append(trigger,panel);
+            card.classList.toggle('has-dub',!!panel.querySelector('.sch__dub.is-ready'));
+            card.classList.toggle('is-following',!!panel.querySelector('.sch__watch[aria-pressed="true"]'));
+        }
+
         const makeCard = (entry, now, isToday) => {
             const watching = data.watching;
             const mine = !!watching && Object.hasOwn(watching, entry.id);
             const out = entry.at <= now;
-            const seen = mine && out && entry.ep <= watching[entry.id];
+            const localSeen = finished[entry.id + '#' + entry.ep]?.ts > now - 30*86400000;
+            const seen = out && (localSeen || (mine && entry.ep <= watching[entry.id]));
             const title = entry.russian || entry.name;
             const img = h('img', {
                 alt: '', decoding: 'async', loading: 'lazy', referrerpolicy: 'no-referrer',
@@ -209,10 +428,12 @@
             });
             const when = whenLabel(entry, now, isToday);
             let tag = '';
-            if (mine && out) tag = h('span', { class: `sch__tag ${seen ? 'is-seen' : 'is-mine'}` }, seen ? 'Просмотрено' : 'Не смотрели');
+            if (seen) tag = h('span',{class:'sch__tag is-seen'},'Просмотрено');
+            else if (records[entry.id]) tag = h('span',{class:'sch__tag is-mine'},lib.statuses[records[entry.id].status]);
+            else if (mine && out) tag = h('span', { class:'sch__tag is-mine' }, 'Не смотрели');
             else if (mine) tag = h('span', { class: 'sch__tag is-mine' }, 'В списке');
             else if (entry.ep === 1) tag = h('span', { class: 'sch__tag' }, 'Премьера');
-            const hide = h('button', { class: 'sch__hide', type: 'button', title: 'Не показывать этот тайтл', 'aria-label': `Не показывать: ${title}` }, '×');
+            const hide = h('button', { class: 'sch__hide', type: 'button', title: 'Не показывать этот тайтл', 'aria-label': `Не показывать: ${title}` }, 'Скрыть из расписания');
             hide.addEventListener('click', (e) => {
                 e.stopPropagation();
                 change({ hidden: [...f.hidden, entry.id], hiddenNames: { ...(f.hiddenNames || {}), [entry.id]: title } });
@@ -223,9 +444,10 @@
                 h('div', { class: 'sch__poster' }, img,
                     h('span', { class: `sch__when ${when.cls}` }, when.text),
                     entry.score > 0 ? h('span', { class: 'sch__score' }, `★ ${Number(entry.score).toFixed(1)}`) : '',
-                    tag, hide),
+                    tag),
                 h('div', { class: 'sch__title' }, title),
                 h('div', { class: 'sch__meta' }, meta.join(' · ')));
+            addActions(card,entry,title,hide,out,seen);
             card.addEventListener('click', () => openItem(card, entry));
             card.addEventListener('keydown', (e) => {
                 if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -248,7 +470,10 @@
         const reset = () => {
             query = '';
             search.value = '';
-            change({ ...S.DEFAULT_FILTERS, hiddenNames: {} });
+            voice.value = '';
+            tracking.checked = false;
+            follow.hidden = true;
+            change({ ...S.DEFAULT_FILTERS, voice:'', trackVoice:false, hiddenNames: {} });
         };
         const resetLink = (text) => {
             const b = h('button', { class: 'sch__link', type: 'button' }, text);
@@ -360,6 +585,7 @@
                 note.replaceChildren();
             }
             syncControls(uniqueTitles(shown).length, now);
+            checkMine();
 
             // Страница открывается на сегодняшнем дне, прошедшие дни недели остаются выше
             if (!scrolledToToday) {
@@ -376,7 +602,10 @@
             const res = await window.agSendMessage({ action: 'get_week_schedule' });
             loadedAt = Date.now();
             // Сеть не ответила, а серии этой недели фон помнит: показываем их
-            if (res && Array.isArray(res.entries) && (res.loaded || res.entries.length)) data = { entries: res.entries, watching: res.watching || null };
+            if (res && Array.isArray(res.entries) && (res.loaded || res.entries.length)) {
+                data = { entries: res.entries, remote: res.watching || null };
+                combine();
+            }
             else if (!data) failed = true;
             paint();
         }
@@ -388,6 +617,15 @@
             else if (data && Date.now() - paintedAt > REPAINT_AFTER_MS && !feed.querySelector('.sch__busy, .sch__choices')) paint();
         });
 
+        chrome.storage.onChanged?.addListener((changes,area) => {
+            if (area === 'local' && (lib.key in changes || finishedKey in changes)) updateShelf();
+            if (area === 'local' && voices.key in changes) loadWatches().catch(() => {});
+        });
+        window.setInterval(() => {
+            if (tracking.checked && !document.hidden && !feed.querySelector('.sch__busy, .sch__choices')) load();
+        }, 15 * 60 * 1000);
+        updateShelf();
+        loadWatches().catch(() => {});
         load();
         if (ctx.embed) app.querySelector('.sch__close').focus();
     }

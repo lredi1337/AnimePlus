@@ -1,0 +1,161 @@
+/* Раскладки расписания и настроек: сетка дня, карточка серии, вкладки дней, меню разделов и строки «Просмотра».
+   Разметка одна (schedule/schedule.js, options/options.html), подключается последним, после decor.css.
+   «Кинозал» — плёнка, «Журнал» — телепрограмма и оглавление, «Манга» — панели, «Аркада» — картриджи и меню игры, «Плитки» — дни плитками.
+   Приставка html: в настройках образцы стилей (.look-mini) тоже несут data-look, их эти правила не трогают */
+/* ===== Кинозал: день — полоса плёнки, время золотом ===== */
+html[data-look="cinema"] .sch__head h1 { font-size: 40px; font-weight: 800; }
+html[data-look="cinema"] .sch__days { gap: 24px; }
+html[data-look="cinema"] .sch__days .sch__chip { min-height: 38px; padding: 5px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; font: 600 15px Geologica, sans-serif; }
+html[data-look="cinema"] .sch__days .sch__chip.is-on { border-color: var(--ap-accent); color: var(--ap-text); }
+html[data-look="cinema"] .sch__days .sch__chip.is-today:not(.is-on) { color: var(--ap-warning); }
+html[data-look="cinema"] .sch__day h2 { color: var(--ap-text-2); font-size: 15px; letter-spacing: .14em; text-transform: uppercase; }
+html[data-look="cinema"] .sch__day h2 small { letter-spacing: 0; text-transform: none; }
+html[data-look="cinema"] .sch__grid { padding: 16px 0; border-block: 6px dotted var(--ap-line-strong); }
+html[data-look="cinema"] .sch__card .sch__poster { border: 0; border-radius: 6px; }
+html[data-look="cinema"] .sch__when { left: 0; bottom: 0; padding: 5px 10px; border-radius: 0 10px 0 0; background: #06070a; color: #f5c86a; font: 700 12px Geologica, sans-serif; }
+html[data-look="cinema"] .sch__when.is-out { background: #06070a; color: #7ee2b8; }
+html[data-look="cinema"] .sch__when.is-soon { background: var(--ap-accent); color: #fff; }
+/* Настройки: меню титрами, без коробок */
+html[data-look="cinema"] .settings-top .home-link { font-family: Geologica, sans-serif; }
+html[data-look="cinema"] #prefQuery { border-radius: 999px; }
+html[data-look="cinema"] .layout .side-box { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-look="cinema"] .layout .nav-item { padding: 10px 16px; border-left: 2px solid var(--ap-line); border-radius: 0; background: none; font-family: Geologica, sans-serif; }
+html[data-look="cinema"] .layout .nav-item::before { display: none; }
+html[data-look="cinema"] .layout .nav-item[aria-current] { border-color: var(--ap-accent); background: linear-gradient(90deg, var(--ap-accent-soft), transparent); color: var(--ap-text); }
+html[data-look="cinema"] .layout .card h2 { font-size: clamp(26px, 3vw, 36px); font-weight: 800; }
+html[data-look="cinema"] #watchRows .row { margin: 0; padding: 18px 4px; border: 0; border-top: 1px solid var(--ap-line); border-radius: 0; background: none; box-shadow: none; }
+html[data-look="cinema"] #watchRows .row b { font: 600 17px Geologica, sans-serif; }
+html[data-look="cinema"] #watchRows .row:has(input:checked) b { color: var(--ap-warning); }
+/* ===== Журнал: расписание как телепрограмма — время, снимок, строка ===== */
+html[data-look="magazine"] .sch__head { padding-bottom: 14px; border-bottom: 4px solid var(--ap-text); }
+html[data-look="magazine"] .sch__head h1 { font-size: 38px; font-weight: 800; line-height: 1; }
+html[data-look="magazine"] .sch__days { gap: 22px; }
+html[data-look="magazine"] .sch__days .sch__chip { padding: 5px 0; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--ap-text-3); font-family: Unbounded, sans-serif; }
+html[data-look="magazine"] .sch__days .sch__chip.is-on { border-color: var(--ap-accent); color: var(--ap-text); }
+html[data-look="magazine"] .sch__days .sch__chip.is-today:not(.is-on) { color: var(--ap-accent); }
+html[data-look="magazine"] .sch__day h2 { margin-bottom: 0; padding-bottom: 10px; border-bottom: 2px solid var(--ap-text); font-size: 24px; font-weight: 800; }
+html[data-look="magazine"] .sch__day h2 small { font-style: italic; letter-spacing: 0; }
+html[data-look="magazine"] .sch__day.is-today h2::before { display: none; }
+html[data-look="magazine"] .sch__day.is-today h2 { color: var(--ap-accent); }
+html[data-look="magazine"] .sch__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 0 40px; }
+html[data-look="magazine"] .sch__card { display: grid; grid-template-columns: 74px 52px minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 2px 16px; padding: 12px 38px 12px 0; border-bottom: 1px solid color-mix(in srgb, var(--ap-text) 26%, transparent); border-radius: 0; }
+html[data-look="magazine"] .sch__card:hover { background: var(--ap-hover); }
+html[data-look="magazine"] .sch__card .sch__poster { position: static; grid-area: 1 / 2 / 3 / 3; overflow: visible; border: 0; }
+html[data-look="magazine"] .sch__poster img { border: 1px solid var(--ap-text); }
+html[data-look="magazine"] .sch__card .sch__title { grid-area: 1 / 3; align-self: end; min-height: 0; font-size: 17px; line-height: 1.25; }
+html[data-look="magazine"] .sch__meta { grid-area: 2 / 3; align-self: start; font-size: 13px; font-style: italic; }
+html[data-look="magazine"] .sch__when, html[data-look="magazine"] .sch__score { left: 0; right: auto; bottom: auto; width: 74px; padding: 0; background: none; white-space: normal; line-height: 1.2; font-family: Unbounded, sans-serif; }
+html[data-look="magazine"] .sch__when, html[data-look="magazine"] .sch__when.is-out, html[data-look="magazine"] .sch__when.is-soon { top: 18px; background: none; color: var(--ap-text); font-size: 12px; }
+html[data-look="magazine"] .sch__when.is-soon { color: var(--ap-accent); }
+html[data-look="magazine"] .sch__when.is-out { color: var(--ap-text-3); }
+html[data-look="magazine"] .sch__score { top: auto; bottom: 16px; color: var(--ap-text-3); font-size: 11px; font-weight: 600; }
+html[data-look="magazine"] .sch__poster .sch__tag { left: auto; right: 0; top: auto; bottom: 14px; padding: 0 0 1px; border-bottom: 2px solid var(--ap-accent); border-radius: 0; background: none; color: var(--ap-text); font: italic 12px Literata, serif; }
+html[data-look="magazine"] .sch__card.is-mine .sch__poster { box-shadow: none; }
+html[data-look="magazine"] .sch__card .sch__more { right: 2px; top: 12px; }
+html[data-look="magazine"] .sch__actions { border: 2px solid var(--ap-text); }
+/* Настройки: нумерованное оглавление, статья без рамки */
+html[data-look="magazine"] .settings-top { border-bottom: 4px solid var(--ap-text); }
+html[data-look="magazine"] .settings-top .home-link { font: 800 20px Unbounded, sans-serif; letter-spacing: -.04em; }
+html[data-look="magazine"] #prefQuery { border-width: 0 0 1px; background: none; font-style: italic; }
+html[data-look="magazine"] .layout .side-box { gap: 0; padding: 0; border: 0; background: none; box-shadow: none; counter-reset: part; }
+html[data-look="magazine"] .layout .nav-item { padding: 12px 0; border-bottom: 1px dotted var(--ap-text-3); background: none; color: var(--ap-text); font: 600 17px Literata, serif; counter-increment: part; }
+html[data-look="magazine"] .layout .nav-item::before { content: counter(part, decimal-leading-zero); width: 34px; height: auto; border-radius: 0; background: none; color: var(--ap-text-3); font: 800 15px Unbounded, sans-serif; opacity: 1; }
+html[data-look="magazine"] .layout .nav-item:hover { background: none; color: var(--ap-accent); }
+html[data-look="magazine"] .layout .nav-item[aria-current] { background: none; color: var(--ap-accent); border-bottom: 2px solid var(--ap-accent); }
+html[data-look="magazine"] .layout .nav-item[aria-current]::before { color: var(--ap-accent); }
+html[data-look="magazine"] .layout .page .card { padding: 18px 0 26px; border: 0; border-top: 4px solid var(--ap-text); background: none; box-shadow: none; }
+html[data-look="magazine"] #watchRows .row { margin: 0; padding: 15px 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ap-text) 26%, transparent); background: none; }
+html[data-look="magazine"] #watchRows .row b { font-size: 18px; }
+html[data-look="magazine"] #watchRows .row small { font-style: italic; }
+/* ===== Манга: первая серия дня — широкая панель, вкладки косые ===== */
+html[data-look="manga"] .sch__head h1 { display: inline-block; padding: 6px 16px; background: var(--ap-text); color: var(--ap-bg); transform: rotate(-2deg); box-shadow: 5px 5px 0 var(--ap-accent); font-size: 28px; }
+html[data-look="manga"] .sch__days { gap: 10px; padding-inline: 8px; }
+html[data-look="manga"] .sch__days .sch__chip { border: 3px solid var(--ap-text); color: var(--ap-text); font-weight: 800; text-transform: uppercase; transform: skewX(-8deg); }
+html[data-look="manga"] .sch__days .sch__chip.is-on { background: var(--ap-text); color: var(--ap-bg); box-shadow: 3px 3px 0 var(--ap-accent); }
+html[data-look="manga"] .sch__days .sch__chip.is-today:not(.is-on) { border-color: var(--ap-accent); color: var(--ap-accent); }
+html[data-look="manga"] .sch__day h2 { width: fit-content; padding: 5px 14px; background: var(--ap-text); color: var(--ap-bg); transform: rotate(-.8deg); }
+html[data-look="manga"] .sch__day h2 small { color: inherit; }
+html[data-look="manga"] .sch__grid { gap: 18px 12px; }
+html[data-look="manga"] .sch__card .sch__poster { border-width: 4px; transition: transform .15s, box-shadow .15s; }
+html[data-look="manga"] .sch__card:hover .sch__poster { transform: translate(-3px, -3px); box-shadow: 7px 7px 0 var(--ap-text); }
+html[data-look="manga"] .sch__card.is-mine .sch__poster { box-shadow: 5px 5px 0 var(--ap-accent); }
+html[data-look="manga"] .sch__card:first-child { grid-column: span 2; }
+html[data-look="manga"] .sch__card:first-child .sch__poster { flex: 1 0 auto; aspect-ratio: auto; min-height: 208px; }
+html[data-look="manga"] .sch__card:first-child .sch__poster img { position: absolute; inset: 0; object-position: center 24%; }
+html[data-look="manga"] .sch__card:first-child .sch__title { font-size: 16px; font-weight: 900; text-transform: uppercase; }
+html[data-look="manga"] .sch__title { font-weight: 700; }
+html[data-look="manga"] .sch__when, html[data-look="manga"] .sch__when.is-out { left: -4px; bottom: -4px; padding: 5px 10px; border-radius: 0; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; text-transform: uppercase; }
+html[data-look="manga"] .sch__when.is-soon { background: var(--ap-accent); color: var(--ap-on-accent); }
+html[data-look="manga"] .sch__score { display: grid; place-items: center; min-width: 46px; height: 28px; border: 3px solid var(--ap-accent); border-radius: 50%; background: var(--ap-bg); color: var(--ap-accent); font-weight: 900; transform: rotate(-8deg); }
+html[data-look="manga"] .sch__poster .sch__tag { left: -4px; top: -4px; border-radius: 0; font-weight: 800; text-transform: uppercase; }
+/* Настройки: разделы — полосы, заголовок панели — плашка в углу */
+html[data-look="manga"] .settings-top { border-bottom-width: 4px; border-color: var(--ap-text); }
+html[data-look="manga"] .settings-top .home-link { padding: 6px 12px; background: var(--ap-text); color: var(--ap-bg); transform: rotate(-1.5deg); box-shadow: 4px 4px 0 var(--ap-accent); text-transform: uppercase; }
+html[data-look="manga"] .layout .side-box { gap: 7px; }
+html[data-look="manga"] .layout .nav-item { border: 3px solid var(--ap-text); background: var(--ap-bg); color: var(--ap-text); font-weight: 800; transform: skewX(-6deg); }
+html[data-look="manga"] .layout .nav-item::before { display: none; }
+html[data-look="manga"] .layout .nav-item:hover { background: var(--ap-raised); }
+html[data-look="manga"] .layout .nav-item[aria-current] { background: var(--ap-text); color: var(--ap-bg); box-shadow: 4px 4px 0 var(--ap-accent); }
+html[data-look="manga"] .layout .page .card { border-width: 4px; }
+html[data-look="manga"] [data-pane=watch] .card h2 { width: fit-content; margin: calc(-1 * clamp(16px, 2.3vw, 30px)) 0 16px calc(-1 * clamp(16px, 2.3vw, 30px)); padding: 8px 18px; background: var(--ap-text); color: var(--ap-bg); font-size: 20px; }
+html[data-look="manga"] #watchRows .row { margin-top: 12px; border: 3px solid var(--ap-text); background: var(--ap-bg); }
+html[data-look="manga"] #watchRows .row:has(input:checked) { border-color: var(--ap-text); background: var(--ap-bg) radial-gradient(var(--ap-dots) 1.2px, transparent 1.5px) 0 0 / 6px 6px; box-shadow: 4px 4px 0 var(--ap-accent); }
+html[data-look="manga"] #watchRows .row b { font-weight: 800; }
+html[data-look="manga"] .switch i { border-radius: 0; }
+html[data-look="manga"] .switch i::after { border-radius: 0; }
+/* ===== Аркада: серия — картридж с табло, настройки — меню игры ===== */
+html[data-look="arcade"] .sch__head h1 { color: var(--ap-warning); font: 20px/1.4 'Press Start 2P', monospace; text-transform: uppercase; text-shadow: 0 0 12px color-mix(in srgb, var(--ap-warning) 65%, transparent); }
+html[data-look="arcade"] .sch__days .sch__chip { min-height: 36px; border-radius: 8px; background: var(--ap-surface); font-weight: 700; }
+html[data-look="arcade"] .sch__days .sch__chip.is-on { border-color: var(--ap-accent); background: color-mix(in srgb, var(--ap-accent) 22%, var(--ap-surface)); color: var(--ap-text); box-shadow: 0 0 14px var(--ap-accent-line); }
+html[data-look="arcade"] .sch__day h2 { color: var(--ap-success); font: 13px/1.5 'Press Start 2P', monospace; text-transform: uppercase; }
+html[data-look="arcade"] .sch__day h2 small { font-family: 'Exo 2', sans-serif; text-transform: none; }
+html[data-look="arcade"] .sch__card { padding: 20px 9px 22px; border: 2px solid var(--ap-line-strong); border-radius: 14px 14px 5px 5px; background: repeating-linear-gradient(90deg, var(--ap-line-strong) 0 3px, transparent 3px 8px) center 7px / 46% 6px no-repeat, repeating-linear-gradient(90deg, var(--ap-warning) 0 5px, transparent 5px 10px) center calc(100% - 5px) / 70% 7px no-repeat, var(--ap-surface); }
+html[data-look="arcade"] .sch__card:hover { border-color: var(--ap-accent); box-shadow: 0 0 20px var(--ap-accent-line); }
+html[data-look="arcade"] .sch__card.is-mine { border-color: var(--ap-success); }
+html[data-look="arcade"] .sch__card.is-mine .sch__poster { box-shadow: none; }
+html[data-look="arcade"] .sch__card .sch__poster { border: 0; border-radius: 5px; box-shadow: 0 0 0 2px var(--ap-bg); }
+html[data-look="arcade"] .sch__when, html[data-look="arcade"] .sch__when.is-out, html[data-look="arcade"] .sch__when.is-soon { left: 0; right: 0; bottom: 0; padding: 7px 6px; border-radius: 0; background: rgba(5, 3, 15, .88); color: #22d3ee; font: 8px/1.2 'Press Start 2P', monospace; }
+html[data-look="arcade"] .sch__when.is-soon { color: #fb7185; }
+html[data-look="arcade"] .sch__when.is-out { color: #86efac; }
+html[data-look="arcade"] .sch__score { right: 5px; bottom: 4px; background: none; color: #fde047; }
+/* Настройки */
+html[data-look="arcade"] .settings-top .home-link { color: var(--ap-warning); font: 12px 'Press Start 2P', monospace; }
+html[data-look="arcade"] #prefQuery { border-color: var(--ap-success); }
+html[data-look="arcade"] .layout .side-box { border-width: 3px; }
+html[data-look="arcade"] .layout .nav-item, html[data-look="arcade"] .layout .nav-item:hover { background: none; }
+html[data-look="arcade"] .layout .nav-item::before { content: "▶"; width: 14px; height: auto; background: none; color: var(--ap-success); font-size: 12px; opacity: 0; }
+html[data-look="arcade"] .layout .nav-item:hover::before { opacity: .5; }
+html[data-look="arcade"] .layout .nav-item[aria-current] { background: none; color: var(--ap-success); text-shadow: 0 0 12px color-mix(in srgb, var(--ap-success) 60%, transparent); }
+html[data-look="arcade"] .layout .nav-item[aria-current]::before { opacity: 1; animation: look-blink 1s steps(1) infinite; }
+html[data-look="arcade"] [data-pane=watch] .card h2 { color: var(--ap-warning); font: 16px/1.5 'Press Start 2P', monospace; text-transform: uppercase; }
+html[data-look="arcade"] #watchRows .row { border: 2px solid var(--ap-line); background: var(--ap-bg); }
+html[data-look="arcade"] #watchRows .row:has(input:checked) { border-color: var(--ap-success); background: color-mix(in srgb, var(--ap-success) 8%, var(--ap-bg)); box-shadow: 0 0 14px color-mix(in srgb, var(--ap-success) 22%, transparent); }
+html[data-look="arcade"] .switch i { border-radius: 4px; }
+html[data-look="arcade"] .switch i::after { border-radius: 2px; }
+html[data-look="arcade"] .switch input:checked + i { background: var(--ap-success); }
+@keyframes look-blink { 50% { opacity: .25; } }
+html[data-look="arcade"][data-theme="light"] .sch__head h1, html[data-look="arcade"][data-theme="light"] .layout .nav-item[aria-current] { text-shadow: none; }
+/* ===== Плитки: каждый день — плитка, сегодня — цветная; настройки — плитки в два ряда ===== */
+html[data-look="bento"] .sch__head h1 { font-size: 34px; font-weight: 800; }
+html[data-look="bento"] .sch__days { gap: 3px; width: fit-content; max-width: 100%; margin-top: 14px; padding: 5px; border: 0; border-radius: 18px; background: var(--ap-surface); box-shadow: 0 8px 24px rgba(20, 24, 40, .1); top: 8px; }
+html[data-look="bento"] .sch__days .sch__chip { min-height: 36px; border: 0; border-radius: 14px; }
+html[data-look="bento"] .sch__day { margin-top: 14px; padding: 20px 22px 22px; border-radius: 24px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 8px 24px rgba(20, 24, 40, .05); }
+html[data-look="bento"] .sch__day.is-today { background: linear-gradient(160deg, color-mix(in srgb, var(--ap-accent) 22%, var(--ap-surface)), var(--ap-surface) 420px); }
+html[data-look="bento"] .sch__day h2 { font-weight: 800; }
+html[data-look="bento"] .sch__day h2 small { padding: 3px 10px; border-radius: 999px; background: var(--ap-raised); letter-spacing: 0; }
+html[data-look="bento"] .sch__card .sch__poster { border: 0; border-radius: 18px; box-shadow: 0 8px 20px rgba(20, 24, 40, .12); }
+html[data-look="bento"] .sch__card.is-mine .sch__poster { box-shadow: 0 0 0 3px var(--ap-accent); }
+html[data-look="bento"] .sch__when, html[data-look="bento"] .sch__score, html[data-look="bento"] .sch__poster .sch__tag { border-radius: 999px; padding: 4px 9px; }
+html[data-look="bento"] .sch__when { left: 8px; bottom: 8px; }
+html[data-look="bento"] .sch__score { right: 8px; bottom: 8px; }
+/* Настройки */
+html[data-look="bento"] #prefQuery { border-color: transparent; border-radius: 999px; box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
+html[data-look="bento"] .settings-top { border: 0; }
+html[data-look="bento"] .layout .nav-item { border-radius: 14px; }
+html[data-look="bento"] [data-pane=watch] .card:first-child { padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-look="bento"] #watchRows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+html[data-look="bento"] #watchRows .row { align-items: start; margin: 0; padding: 20px; min-height: 124px; border: 0; border-radius: 22px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 8px 24px rgba(20, 24, 40, .05); }
+html[data-look="bento"] #watchRows .row:has(input:checked) { background: linear-gradient(150deg, color-mix(in srgb, var(--ap-accent) 22%, var(--ap-surface)), var(--ap-surface) 75%); }
+html[data-look="bento"] #watchRows .row b { font-size: 16px; font-weight: 800; }
+/* Последняя плитка не остаётся одна в ряду */
+html[data-look="bento"] #watchRows .row:last-child:nth-child(3n+1) { grid-column: 1 / -1; min-height: 0; }

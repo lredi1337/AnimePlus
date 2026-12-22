@@ -1,5 +1,5 @@
 // background.js — Маршрутизатор фоновых сообщений и событий Chrome Extension
-importScripts('./credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
+importScripts('./moments/store.js', './schedule/voices.js', './credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
 
 // Хосты, к которым content-скрипты могут обращаться через fetch_shikimori.
 // Без белого списка обработчик был открытым прокси с правами расширения на любой URL
@@ -117,6 +117,8 @@ const hostOfUrl = (url) => { try { return new URL(url).hostname; } catch (e) { r
 // Сайт вкладки и кадр, из которого пришло сообщение
 const senderHosts = (sender) => [...new Set([hostOfUrl(sender.tab && sender.tab.url), hostOfUrl(sender.url)].filter(Boolean))].join(' > ');
 const failure = (err) => ({ success: false, error: err.message });
+const importFailure = err => ({success:false,reason:err?.message === 'Shikimori account changed' ? 'account' :
+    err?.name === 'TypeError' && /fetch/i.test(err.message) ? 'network' : 'background'});
 
 // Действие: [обработчик, ответ при сбое]. Обработчик возвращает ответ, а ошибку ловит маршрутизатор: отправитель не остаётся без ответа
 const MESSAGE_HANDLERS = {
@@ -162,6 +164,39 @@ const MESSAGE_HANDLERS = {
     // Жанры тайтлов Топа для раскладок стилей (top/top.js): в списке рейтинга их нет. Не больше 50 за раз
     get_anime_genres: [(m) => getShikiGenres(Array.isArray(m.ids) ? m.ids.slice(0, 50) : []), () => ({})],
     add_watch_history: [async (m) => { await addToWatchHistory(m.item); return { success: true }; }, () => ({ success: false })],
+    clip_ranges: [async ({episode,season},sender)=>{
+        const tab=sender.tab;
+        if(!Number.isInteger(tab?.id)||!tab.url?.startsWith('https://'))return [];
+        await AgSites.ready;
+        const site=AgSites.byUrl(tab.url);
+        const settings=await chrome.storage.local.get('ag_settings');
+        if(!site||!AgSites.isEnabled(settings.ag_settings||{},site.id))return [];
+        const info=await chrome.tabs.sendMessage(tab.id,{type:'AG_GET_PAGE_INFO',episode},{frameId:0});
+        const title=info?.title||info?.origTitle;
+        if(!title||info.siteId!==site.id||!info.episode)return null;
+        return globalThis.MomentStore.ranges({site:site.id,title,episode:String(info.episode),season});
+    },()=>null],
+    collect_clip: [async ({token,episode,editor},sender) => {
+        const tab = sender.tab;
+        if (!Number.isInteger(tab?.id) || !Number.isInteger(sender.frameId) ||
+            !/^[a-f0-9-]{36}$/.test(token) || !tab.url?.startsWith('https://')) return FORBIDDEN;
+        await AgSites.ready;
+        const site = AgSites.byUrl(tab.url);
+        const settings = await chrome.storage.local.get('ag_settings');
+        if (!site || !AgSites.isEnabled(settings.ag_settings || {},site.id)) return FORBIDDEN;
+        const info = await chrome.tabs.sendMessage(tab.id,{type:'AG_GET_PAGE_INFO',episode},{frameId:0});
+        const title = info?.title || info?.origTitle;
+        if (!title || info.siteId !== site.id || !info.episode) return {success:false};
+        const key = 'clip:'+token;
+        await chrome.storage.session.set({[key]:{tab:tab.id,frame:sender.frameId,title,episode:String(info.episode),
+            site:site.id,source:tab.url.split(/[?#]/)[0],expires:Date.now()+600000}});
+        try {
+            const page = editor===true ? 'editor' : 'index';
+            await chrome.tabs.create({url:chrome.runtime.getURL('moments/'+page+'.html#'+token)});
+        } catch (err) { await chrome.storage.session.remove(key); throw err; }
+        return {success:true};
+    },failure],
+    voice_watch: [(m,sender) => globalThis.AgScheduleVoices.update(m,sender),failure],
 
     // Место остановки, общее для всех сайтов, и конец тайтла (modules/bg-shiki.js)
     get_shared_progress: [(m) => getSharedProgress(m.id), () => ({ episodes: {} })],
@@ -213,8 +248,21 @@ const MESSAGE_HANDLERS = {
     shiki_logout: [() => logoutShiki(), failure],
     shiki_get_status: [() => getShikiStatus(), (err) => ({ isLoggedIn: false, user: null, error: err.message })],
     reset_today_count: [() => resetTodayCount(), failure],
-    get_shiki_watching_list: [(m) => getShikiWatchingList(m.status || 'watching'), (err) => ({ success: false, error: err.message, items: [] })],
-    shiki_sync_progress: [(m) => syncShikiProgress({ shikimoriId: m.shikimoriId, episode: m.episode, status: m.status }), failure]
+    get_shiki_watching_list: [(m) => m.importPage ? shikiImportPage(m) : getShikiWatchingList(m.status || 'watching'), (err,m) => m.importPage ? importFailure(err) : ({ success: false, error: err.message, items: [] })],
+    shiki_import_titles: [shikiImportTitles, importFailure],
+    home_search: [homeSearch, () => ({success:false})],
+    library_formats: [libraryFormats, () => ({success:false})],
+    shiki_sync_progress: [async m => {
+        const {shikimoriId,episode,status} = m;
+        // Учитываем только подтверждение трекера. Перемотка в конец сама по себе не считается просмотром.
+        if (m.watchedLocally === true && Number.isSafeInteger(Number(shikimoriId)) && Number(shikimoriId) > 0 &&
+            Number.isSafeInteger(episode) && episode > 0) {
+            await updateStorageObject('ag_finished_episodes_v1', rows => {
+                rows[Number(shikimoriId) + '#' + episode] = {ts:Date.now()};
+            },{maxEntries:400}).catch(() => {});
+        }
+        return syncShikiProgress({shikimoriId,episode,status});
+    }, failure]
 };
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

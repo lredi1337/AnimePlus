@@ -575,6 +575,7 @@
     // Оформление могли поменять в другой вкладке настроек: отметки здесь обновляются сами
     window.agOnSettingsChange((fresh) => {
         settings = fresh;
+        renderWatch();
         renderLook();
     });
 
@@ -960,9 +961,51 @@
         }
     });
 
+    const watchPrefs = [
+        ['autoRecover','Сменить зависший плеер','На AnimeGO после 20 секунд буферизации попробуем другой плеер с той же озвучкой и позицией.','загрузка зависание источник'],
+        ['evenSound','Выравнивать громкость','Смягчает резкие звуки на совместимых плеерах. Положение ползунка не меняется.','звук нормализация компрессор'],
+        ['autoPlay','Автозапуск серии','Начинать воспроизведение при открытии.','старт'],
+        ['autoNext','Следующая серия','Автоматически переходить дальше после окончания серии.','автопереход марафон'],
+        ['autoSkipOp','Пропускать опенинги','Когда известно время начала и конца заставки.','автопропуск вступление скип'],
+        ['autoSkipEd','Пропускать эндинги','Когда известны границы финальных титров.','автопропуск скип'],
+        ['audioSkip','Распознавать музыку','Искать опенинги и эндинги по звуку прямо на устройстве.','отпечаток']
+    ];
+    function renderWatch() {
+        for (const [key] of watchPrefs) {
+            const input = $(key);
+            if (!input) continue;
+            input.checked = ['autoSkipOp','autoSkipEd'].includes(key) ?
+                settings.autoSkip !== false && settings[key] !== false : !!settings[key];
+        }
+    }
+    for (const [key,name,detail] of watchPrefs) {
+        const row = document.createElement('label');
+        row.className = 'row';
+        row.innerHTML = '<span><b></b><small></small></span><span class="switch"><input type="checkbox"><i></i></span>';
+        row.querySelector('b').textContent = name;
+        row.querySelector('small').textContent = detail;
+        const input = row.querySelector('input');
+        input.id = key;
+        input.onchange = async () => {
+            const patch = { [key]:input.checked };
+            if (key === 'autoSkipOp' || key === 'autoSkipEd') {
+                patch.autoSkipOp = $('autoSkipOp').checked;
+                patch.autoSkipEd = $('autoSkipEd').checked;
+                patch.autoSkip = patch.autoSkipOp || patch.autoSkipEd;
+            }
+            const controls = $('watchRows').querySelectorAll('input');
+            controls.forEach(el=>{el.disabled = true;});
+            try { await save(patch); }
+            catch { showStatus('Не удалось сохранить'); }
+            finally { renderWatch(); controls.forEach(el=>{el.disabled = false;}); }
+        };
+        $('watchRows').append(row);
+    }
+    renderWatch();
+
     // ---------- Разделы ----------
     // Открыт один раздел за раз, выбранный записан в адресе. Старые ссылки (#support, #guide) ведут в «Помощь»
-    const PANES = ['look', 'player', 'voice', 'keys', 'random', 'help'];
+    const PANES = ['look', 'watch', 'player', 'voice', 'keys', 'random', 'help'];
     const ALIASES = { support: 'help', guide: 'help', skin: 'player' };
     const paneOf = (hash) => {
         const name = hash.replace(/^#/, '');
@@ -984,6 +1027,53 @@
         if (location.hash === '#support') showPane('help');
     });
     showPane(paneOf(location.hash));
+
+    const query = $('prefQuery'), results = $('prefResults');
+    const searchIndex = [
+        ...watchPrefs.map(([key,name,detail,aliases])=>['watch',name,key,aliases+' '+detail]),
+        ['watch','Мои клипы','clipGuide','скачать фрагмент mp4 клип видео'],
+        ['look','Оформление','look-title','тема цвета стиль светлая тёмная'],
+        ['player','Вид плеера','skin-title','скин управление кнопки превью'],
+        ['voice','Озвучка','voice-title','приоритет студия автовыбор'],
+        ['keys','Клавиши','keys-title','комбинации горячие перемотка'],
+        ['random','Случайное аниме','random-title','фильтры жанры рейтинг'],
+        ['help','Помощь','helpBanner','обратная связь проблема поддержка']
+    ];
+    const cleanQuery = s => s.toLowerCase().replaceAll('ё','е').trim();
+    query.oninput = () => {
+        results.replaceChildren();
+        const q = cleanQuery(query.value);
+        results.hidden = !q;
+        if (!q) return;
+        for (const [pane,name,id,aliases] of searchIndex) {
+            const text = cleanQuery(name+' '+aliases);
+            if (!q.split(/\s+/).every(word=>text.includes(word))) continue;
+            const link = document.createElement('a');
+            link.href = '#'+pane;
+            link.textContent = name;
+            link.onclick = e => {
+                e.preventDefault();
+                results.hidden = true;
+                query.value = '';
+                history.pushState(null,'','#'+pane);
+                showPane(pane);
+                const target = id === 'helpBanner' ? document.querySelector('.pane[data-pane="help"] h2') : $(id);
+                if (!target) return;
+                if (target.tagName !== 'INPUT') target.tabIndex = -1;
+                target.focus({preventScroll:true});
+                (target.closest('.row') || target).scrollIntoView({block:'center'});
+            };
+            results.append(link);
+        }
+        if (!results.childElementCount) results.textContent = 'Совпадений нет';
+    };
+    query.onfocus = query.oninput;
+    document.addEventListener('keydown', e => {
+        if (results.hidden) return;
+        if (e.key === 'Escape') { results.hidden = true; query.value = ''; query.focus(); }
+        if (e.target === query && e.key === 'Enter') { e.preventDefault(); results.querySelector('a')?.click(); }
+    });
+    document.addEventListener('click',e=>{ if (!e.target.closest('.pref-search')) results.hidden = true; });
 
     // ---------- Что исправлено (options/fix-tree.js) ----------
     // Голос привязан к установке: случайный номер в хранилище расширения, сервер хранит только его хэш.

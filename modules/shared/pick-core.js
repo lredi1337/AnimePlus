@@ -556,7 +556,51 @@
         state.tweaks = state.tweakOn.flatMap(id => TWEAKS.find(x => x.id === id).answers);
     }
 
+    // Подбор в Home. Учитываем только знакомые каталогу ID, не угадываем сезон по названию.
+    function personal(cat, records, history, hidden = [], limit = 6, options = {}) {
+        if (!cat.byId) return [];
+        const exclude = new Set([...Object.keys(records), ...hidden, ...history.map(h => h.id)].map(Number));
+        const signals = new Map();
+        for (const row of Object.values(records)) {
+            const weight = row.status === 'dropped' ? -1 : row.favorite ? 3 :
+                row.status === 'completed' ? 1.6 : row.status === 'watching' ? 1.4 : 0;
+            if (weight) signals.set(Number(row.id),{weight,ts:row.updatedAt || 0});
+        }
+        for (const row of history) {
+            const id = Number(row.id);
+            if (!signals.has(id)) signals.set(id,{weight:1,ts:row.timestamp || 0});
+        }
+        const ranked = [...signals].filter(([id]) => cat.byId.has(id))
+            .sort((a,b) => b[1].weight - a[1].weight || b[1].ts - a[1].ts);
+        const recent = new Set(history.map(h => Number(h.id)));
+        const liked = ranked.filter(([,s]) => s.weight > 0);
+        const latest = liked.filter(([id]) => recent.has(id));
+        // Оставляем место для недавних просмотров даже после большого импорта.
+        const positive = (options.source === 'favorite' ? liked.filter(([id]) => records[id]?.favorite) :
+            options.source === 'history' ? latest : [...new Set([...latest.slice(0,3),...liked])]).slice(0,10);
+        if (!positive.length) return [];
+        const negative = ranked.filter(([,s]) => s.weight < 0).slice(0,5);
+        const scores = [];
+        for (const t of cat) {
+            if (exclude.has(t.id) || t.score < MIN_SCORE || t.rating === 'rx') continue;
+            if (options.kind && t.kind !== options.kind) continue;
+            let best = 0, total = 0, source;
+            for (const [id,s] of positive) {
+                const relative = cat.byId.get(id);
+                const value = similarity(t,relative) * s.weight;
+                total += value;
+                if (value > best) { best = value; source = relative; }
+            }
+            if (!source) continue;
+            const penalty = negative.reduce((p,[id]) => Math.max(p,similarity(t,cat.byId.get(id))),0);
+            const score = (best + total * 0.15) * (1 - 0.65 * penalty) * prior(t,{});
+            scores.push({item:t,source,score});
+        }
+        return scores.sort((a,b) => b.score - a.score || a.item.id - b.item.id).slice(0,limit);
+    }
+
     root.AgPick = {
+        personal,
         MULT, ALIVE, QUESTIONS, CHOICES, TWEAKS, REASONS, ROLES, MIN_SCORE,
         unpack, newState, similarity, question, answerLabel, fit, prior, aliveCount, progress, shouldStop,
         nextQuestion, answer, undo, seenInState, likedShownIn, pickResults, similarTo, whyFor, whyDistinct, relaxHint, reject, setTweaks, isShort

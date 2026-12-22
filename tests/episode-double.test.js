@@ -14,7 +14,7 @@ test.afterEach(() => { opened.splice(0).forEach(close => close()); });
 // ---------- Страница сайта: features/player-bridge.js и провайдер ----------
 
 /** Мост плеера с настоящим провайдером сайта. Кадры плеера — заглушки, которые записывают полученные команды */
-function startPage(html, url) {
+function startPage(html, url, settings = {}) {
     const { window: w } = makeContentWindow(html, url);
     w.eval(read('modules/site-selectors.js'));
     w.eval(isValidOriginSource().code);
@@ -26,7 +26,7 @@ function startPage(html, url) {
     const site = w.AgSites.byUrl(url);
     const provider = new w.AgProviders.registry[site.provider || site.platform](site, {});
     const scope = new w.AgProviders.Scope();
-    w.AgFeatures.playerBridge({ provider, scope, settings: {}, site });
+    w.AgFeatures.playerBridge({ provider, scope, settings, site });
     opened.push(() => { scope.dispose(); w.close(); });
     const frame = (origin = 'https://kodikplayer.com') => {
         const got = [];
@@ -54,6 +54,30 @@ function animego(active = 5) {
     env.current = () => env.doc.querySelector('[data-anime-player-episodes-target="episode"].active').dataset.episodeNumber;
     return env;
 }
+
+test('AnimeGO: резерв той же озвучки, перенос позиции, защита от повторов',()=>{
+    const {doc,frame} = startPage(animegoHtml(5),'https://animego.me/anime/reinkarnaciya-2221',{autoRecover:true});
+    Object.defineProperty(doc,'hidden',{value:false});
+    doc.body.insertAdjacentHTML('beforeend',`
+        <button class="active" data-anime-player-target="translation" data-translation="12"></button>
+        <button class="active" data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="kodik"></button>
+        <button data-anime-player-target="provider" data-ptranslation="11" data-provider-slug="other"></button>
+        <button data-anime-player-target="provider" data-ptranslation="12" data-provider-slug="backup"></button>`);
+    const clicks = [];
+    doc.addEventListener('click',e=>clicks.push(e.target.dataset.providerSlug));
+    const a = frame(), b = frame();
+    a.send({type:'AG_VIDEO_PROGRESS',duration:1420,episode:5,currentTime:199,volume:0.4});
+    const stall = {type:'AG_STALL',episode:5,time:200};
+    b.send(stall);
+    a.send({...stall,episode:6});
+    assert.equal(clicks.length,0);
+    a.send(stall);
+    a.send(stall);
+    assert.deepEqual(clicks,['backup']);
+    b.send({type:'AG_GET_HANDOFF',visible:true});
+    assert.equal(b.got.find(m=>m.type==='AG_HANDOFF').episode,5);
+    assert.ok(Math.abs(b.got.find(m=>m.type==='AG_HANDOFF').time-200)<1);
+});
 
 test('AnimeGO: команда «дальше», пришедшая дважды подряд, сдвигает серию на одну', async () => {
     const { frame, current } = animego(5);

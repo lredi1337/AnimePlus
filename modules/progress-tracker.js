@@ -303,6 +303,7 @@
                 }
                 const res = await window.agSendMessage({
                     action: 'shiki_sync_progress',
+                    watchedLocally: /^[1-9]\d*$/.test(String(episode)),
                     shikimoriId: anime.id,
                     episode: parseInt(episode, 10) || 1,
                     status: 'watching'
@@ -337,11 +338,12 @@
             if (e.origin !== location.origin && !(window.isValidOrigin && window.isValidOrigin(e.origin))) return;
             if (e.data?.type === 'AG_GET_RESUME') {
                 if (!e.source) return;
-                const episode = adapter.getEpisode(e.data.episode != null ? String(e.data.episode) : null) || '1';
+                const actual = adapter.getEpisode(e.data.episode != null ? String(e.data.episode) : null);
+                const episode = actual || '1';
                 const key = `${location.pathname}#${episode}`;
                 const { source, origin } = e;
                 const started = generation;
-                sharedSoon().then((state) => {
+                sharedSoon().then(state => {
                     if (destroyed || started !== generation) return;
                     const local = getWatched(key);
                     const far = state && state.episodes[episode];

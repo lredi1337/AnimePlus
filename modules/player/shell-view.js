@@ -277,6 +277,8 @@
         .track:hover .rail, .track.drag .rail { height: var(--rail-h-hover); }
         .rail i { position: absolute; top: 0; bottom: 0; left: 0; display: block; border-radius: var(--rail-radius); }
         .buffer { background: var(--rail-buffer); }
+        .rail .clip-zone { pointer-events:none; top:-1px; bottom:-1px; min-width:3px; background:linear-gradient(#ffed9c,#ffbd25); box-shadow:0 0 0 1px #66430066,0 0 5px #ffc32455; }
+        .tip.clip-tip .name { color:#ffcf48; text-shadow:0 1px 3px #211600; }
         .zone { background: var(--rail-zone); }
         .done { background: var(--rail-done); box-shadow: var(--rail-glow); }
         .thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: var(--thumb-radius); background: var(--thumb-bg); box-shadow: var(--thumb-shadow); transform: scale(var(--thumb-scale)); transition: transform .1s; }
@@ -634,7 +636,7 @@
                 <div class="bottom">
                     <div class="track" role="slider" aria-label="Шкала времени">
                         <div class="tip"><div class="pic"></div><div class="name"></div><div class="time"></div></div>
-                        <div class="rail"><i class="buffer"></i><span class="zones"></span><i class="done"></i><span class="thumb"></span></div>
+                        <div class="rail"><i class="buffer"></i><span class="zones"></span><i class="done"></i><span class="clip-zones"></span><span class="thumb"></span></div>
                     </div>
                     <div class="bar">
                         <button class="jump" data-act="skip" title="Перемотать вперёд на ${MANUAL_SKIP_SEC} секунд" aria-label="Перемотать вперёд на ${MANUAL_SKIP_SEC} секунд">${icon('skip')}<span>+${MANUAL_SKIP_SEC}</span></button>

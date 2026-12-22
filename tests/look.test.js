@@ -142,7 +142,7 @@ test('текст читается: основной, второй и трети�
 });
 
 test('визуал подключён на всех страницах расширения до их скриптов', () => {
-    for (const page of ['popup/popup.html', 'options/options.html', 'random/random.html', 'top/top.html', 'top/frame.html', 'schedule/schedule.html', 'schedule/frame.html', 'pick/pick.html']) {
+    for (const page of ['popup/popup.html', 'home/home.html', 'options/options.html', 'random/random.html', 'top/top.html', 'top/frame.html', 'schedule/schedule.html', 'schedule/frame.html', 'pick/pick.html']) {
         const html = read(page);
         const head = html.slice(0, html.indexOf('</head>'));
         const tokens = head.indexOf('modules/shared/tokens.css');

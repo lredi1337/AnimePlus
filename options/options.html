@@ -13,6 +13,8 @@
     <link rel="stylesheet" href="options.css">
     <link rel="stylesheet" href="fix-tree.css">
     <link rel="stylesheet" href="../modules/looks/decor.css">
+    <link rel="stylesheet" href="../modules/shared/clip-beta.css">
+    <link rel="stylesheet" href="../modules/looks/pages.css">
     <script src="../modules/shared/look.js"></script>
     <script src="../config.js"></script>
     <script src="../modules/player/shell-view.js"></script>
@@ -23,6 +25,13 @@
 </head>
 
 <body>
+    <header class="settings-top">
+        <a href="../home/home.html" class="home-link">← Anime+ Home</a>
+        <div class="pref-search">
+            <input type="search" id="prefQuery" placeholder="Найти настройку" aria-label="Найти настройку" autocomplete="off" aria-controls="prefResults">
+            <div id="prefResults" hidden></div>
+        </div>
+    </header>
     <div class="layout">
         <!-- Меню разделов: открыт один раздел за раз, выбранный записан в адресе (#voice), ссылки на #support работают -->
         <nav class="side" aria-label="Разделы настроек">
@@ -33,6 +42,7 @@
                     <h1>Настройки</h1>
                 </header>
                 <a class="nav-item" href="#look" data-pane="look">Оформление</a>
+                <a class="nav-item" href="#watch" data-pane="watch">Просмотр</a>
                 <a class="nav-item" href="#player" data-pane="player">Вид плеера</a>
                 <a class="nav-item" href="#voice" data-pane="voice">Озвучка</a>
                 <a class="nav-item" href="#keys" data-pane="keys">Клавиши</a>
@@ -43,14 +53,14 @@
                 <span class="help-fox" id="helpFox"></span>
                 <span class="help-text"><b>Что-то не работает?</b><small>Напишите нам</small></span>
             </a>
-            <p class="side-note">Автопропуск, автопереход, качество и скорость: шестерёнка в самом плеере.</p>
+            <p class="side-note">Качество и скорость меняются в меню плеера во время просмотра.</p>
         </nav>
 
         <main class="page">
             <div class="pane" data-pane="look">
                 <section class="card" aria-labelledby="look-title">
                     <h2 id="look-title">Оформление</h2>
-                    <p class="hint">Окно расширения, «Случайное аниме», Топ, расписание, подбор и эти настройки. Плеер оформляется в разделе «Вид плеера». Открытые вкладки перекрасятся сразу.</p>
+                    <p class="hint">Окно расширения, Anime+ Home, «Случайное аниме», Топ, расписание, подбор и эти настройки. Плеер оформляется в разделе «Вид плеера». Открытые вкладки перекрасятся сразу.</p>
                     <div class="list-head"><b>Тема</b></div>
                     <div class="look-themes" id="lookThemes" role="radiogroup" aria-label="Тема"></div>
                     <div class="list-head"><b>Стиль</b><small>в каждой карточке образец окна расширения</small></div>
@@ -58,6 +68,18 @@
                 </section>
             </div>
 
+            <div class="pane" data-pane="watch">
+                <section class="card" aria-labelledby="watch-title">
+                    <h2 id="watch-title">Просмотр</h2>
+                    <p class="hint">Изменения сохраняются сразу. Новые функции можно включить по отдельности.</p>
+                    <div id="watchRows"></div>
+                </section>
+                <section class="card clip-guide" id="clipGuide" tabindex="-1">
+                    <h2>Мои клипы<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small></h2>
+                    <p>Бета-версия. Создание и сохранение клипов могут работать нестабильно. В плеере Anime+ откройте настройки и выберите «Создать клип». В новой вкладке перетащите границы, проверьте фрагмент в повторе и сохраните его или скачайте MP4.</p>
+                    <small>Клипы работают во всех плеерах: Kodik, Aksor, CVH, AniBoom, Parlorate, AnimeVost и Alloha. Alloha отдаёт только уже загруженную часть серии: сначала посмотрите сцену, потом вырезайте. Сохранённые клипы выделены золотым на шкале серии.</small>
+                </section>
+            </div>
             <div class="pane" data-pane="player">
                 <section class="card skin-card" aria-labelledby="skin-title">
                     <h2 id="skin-title">Вид плеера</h2>

@@ -19,7 +19,7 @@
      * player — адаптер плеера, link — связь со страницей (frame/link.js), sound — frame/sound.js,
      * getEpisode() — { current } по разметке плеера, takePendingSeek() — место после смены плеера (или null), audioSkip — пропуск по звуку
      */
-    function start({ player, isKodik, link, sound, getEpisode, takePendingSeek, audioSkip }) {
+    function start({ player, isKodik, link, sound, getEpisode, takePendingSeek, audioSkip, jumping = () => false }) {
         const tracked = new WeakSet();
         const audioBound = new WeakSet();
 
@@ -30,9 +30,9 @@
             const v = resumeVideo;
             resumeVideo = null;
             const time = Number(e.data.time);
-            if (!v || !(time > 0)) return;
+            if (!v || e.data.moment || !(time > 0)) return;
             const seek = () => {
-                if (v.currentTime <= RESUME_MAX_START_SEC && time < v.duration) v.currentTime = time;
+                if (!jumping() && v.currentTime <= RESUME_MAX_START_SEC && time < v.duration) v.currentTime = time;
             };
             // Kodik запускает серию сам, когда у видео появляются первые данные. Перемотка до них оставляла видео
             // на паузе с вечной загрузкой, поэтому ждём данных и даём плееру сначала запустить серию
@@ -58,6 +58,8 @@
             let resumeAsked = false;
             const askResume = () => {
                 if (resumeAsked || !(v.duration >= MIN_EPISODE_SEC)) return;
+                const main = player.video();
+                if (main && main !== v) return;
                 resumeAsked = true;
                 // Плеер сменили: место известно точно, спрашивать страницу незачем
                 const seek = takePendingSeek();
@@ -66,7 +68,7 @@
                     return;
                 }
                 resumeVideo = v;
-                link.toTop({ type: 'AG_GET_RESUME', episode: episodeNow().current });
+                link.toTop({ type: 'AG_GET_RESUME', episode: episodeNow().current,mainVideo:main === v });
             };
             v.addEventListener('loadstart', () => { episodeCache = null; resumeAsked = false; });
             v.addEventListener('loadedmetadata', askResume);
@@ -75,7 +77,7 @@
 
             // Реклама идёт в отдельном video и бывает длиннее минуты: её время не место остановки серии, а её конец не конец серии
             const isEpisode = () => { const main = player.video(); return !main || main === v; };
-            const report = (isEnded) => isEpisode() && link.toTop({
+            const report = (isEnded) => !globalThis.AgClip?.editing(v) && isEpisode() && link.toTop({
                 type: 'AG_VIDEO_PROGRESS',
                 episode: episodeNow().current,
                 currentTime: v.currentTime || 0,

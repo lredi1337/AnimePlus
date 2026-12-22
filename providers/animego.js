@@ -16,7 +16,7 @@
 
     // В полном экране остаётся только плеер: панель серий сайта и подпись под видео открываются в оболочке
     const FULLSCREEN_CSS = `
-        .ag-pfs-active .player-video__online, .ag-pfs-active .player-video, .ag-pfs-active .player-video__main, .ag-pfs-active #video-player {
+        .ag-pfs-active .player-video__online, .ag-pfs-active .player-video, .ag-pfs-active .player-video__container, .ag-pfs-active .player-video__main, .ag-pfs-active #video-player {
             width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important;
             max-width: none !important; max-height: none !important; aspect-ratio: auto !important; border-radius: 0 !important; }
         .ag-pfs-active .player-video-bar, .ag-pfs-active .player-video__side, .ag-pfs-active .episode-info { display: none !important; }
@@ -180,6 +180,17 @@
 
         // Озвучку и плеер выбирает ag-voice.js: при смене серии сайт подменяет меню целиком
         selectPreferredPlayer() { return true; }
+
+        // Временная замена не должна менять предпочтение зрителя.
+        recoveryTarget() {
+            const key = items(VOICES).find(isActive)?.dataset.translation;
+            if (!key) return null;
+            const matches = items(PLAYERS).filter(el => el.dataset.ptranslation === key);
+            const current = matches.find(isActive);
+            if (!current?.dataset.providerSlug) return null;
+            return matches.find(el => el.dataset.providerSlug && el.dataset.providerSlug !== current.dataset.providerSlug &&
+                !el.matches('.player-error,[disabled],[aria-disabled="true"]')) || null;
+        }
 
         async getShellSite() {
             const voice = items(VOICES).find(isActive);

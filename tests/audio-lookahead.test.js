@@ -117,6 +117,21 @@ test('оглавление sidx: куски и их байты', () => {
     assert.deepStrictEqual(ahead.parseSidx(new ArrayBuffer(8), 'u', 0), []);
 });
 
+test('sidx версии 1: сдвиг первого куска не путается с числом кусков', () => {
+    const v = new DataView(new ArrayBuffer(40 + 2 * 12));
+    v.setUint32(0, v.byteLength);
+    v.setUint32(4, 0x73696478);
+    v.setUint8(8, 1);
+    v.setUint32(16, 1000);
+    v.setUint32(32, 10); // first_offset: старшая половина 28, младшая 32
+    v.setUint16(38, 2);
+    [[500, 4000], [700, 2000]].forEach(([size, dur], i) => {
+        v.setUint32(40 + i * 12, size);
+        v.setUint32(44 + i * 12, dur);
+    });
+    assert.deepStrictEqual(ahead.parseSidx(v.buffer, 'u', 99).map(s => s.range), ['110-609', '610-1309']);
+});
+
 test('Kodik: лёгкое качество того же плейлиста', () => {
     assert.strictEqual(ahead.kodikLightUrl('https://c/x:1/720.mp4:hls:manifest.m3u8'), 'https://c/x:1/360.mp4:hls:manifest.m3u8');
     assert.strictEqual(ahead.kodikLightUrl('https://c/index.m3u8'), null);

@@ -90,6 +90,14 @@
     const HANDOFF_UNCLAIMED_MS = 8000;
     const MIN_EPISODE_SEC = 60;
     const FRAME_CHECK_MS = 400;
+    const REVEAL_EVERY_MS = 700;
+    // Переход к моменту клипа: сколько ждём всего (сайт бывает медленным, а перед серией идёт реклама),
+    // сколько держим заставку после ответа плеера и через сколько повторяем пропавшее нажатие на серию
+    const JUMP_MS = 90000;
+    const JUMP_COVER_MS = 10000;
+    const JUMP_RETRY_MS = 9000;
+    const JUMP_SEEK_MS = 30000;
+    const JUMP_KEY = 'ag_clip_jump';
     const NO_MARKS = { op: { start: 0, end: 0 }, ed: { start: 0, end: 0 } };
 
     window.AgFeatures = window.AgFeatures || {};
@@ -120,6 +128,7 @@
         // Смена плеера или озвучки: новый кадр продолжает с той же серии и того же места и запускается сам, даже если перед этим стояла пауза.
         // Старый плеер при смене плеера сразу замолкает, чтобы не играть параллельно. При смене озвучки его кадр сайт заменит сам
         let lastPlayed = null;
+        let lastRecovery = -Infinity;
         let handoff = null;
         // Кадр, который последним показывал видео: ему уходят клавиши, нажатые на странице
         let keyTarget = null;
@@ -169,6 +178,118 @@
                 cur = cur.parentElement;
             }
         };
+
+        // The library waits for this cover before activating the new tab.
+        let jump = null;
+        const endJump = (failed = false) => {
+            if (!jump) return;
+            const { cover, timer, request } = jump;
+            clearInterval(timer);
+            jump = null;
+            cover.remove();
+            if (!failed) return;
+            const note = document.createElement('button');
+            const time = Math.floor(request.time / 60) + ':' + String(Math.floor(request.time % 60)).padStart(2, '0');
+            note.textContent = 'Откройте серию ' + request.episode + ' вручную · ' + time + '   ×';
+            note.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:14px;background:#171621;color:white;border:1px solid #ac8691;border-radius:12px;z-index:2147483647';
+            note.onclick = () => note.remove();
+            document.body.append(note);
+            scope.timeout(() => note.remove(), 9000);
+        };
+        // AnimeGO и ru.yummyani.me создают кадр плеера, только когда до него долистали, а под заставкой листать некому.
+        // Пока кадра нет, на новом сайте не за что зацепиться и по разметке: тогда проходим страницу шагами
+        const revealPlayer = () => {
+            if (Date.now() < jump.revealAt) return;
+            jump.revealAt = Date.now() + REVEAL_EVERY_MS;
+            const place = provider.getPlayerContainer();
+            if (place) return place.scrollIntoView({ block: 'center', behavior: 'instant' });
+            const end = document.documentElement.scrollHeight - innerHeight;
+            window.scrollTo({ top: scrollY >= end - 1 ? 0 : scrollY + innerHeight * 0.6, behavior: 'instant' });
+        };
+        const openJumpPlayer = async () => {
+            const { cover } = jump;
+            jump.opened = true;
+            // Заставка уходит последней, чтобы между ней и плеером не мелькал сайт
+            try { await setPseudoFs('enable'); } finally { cover.remove(); }
+        };
+        const advanceJump = () => {
+            if (!jump) return;
+            const { request } = jump;
+            // Пока вкладку не открыли, время не идёт: момент запустится, когда зритель на неё перейдёт
+            if (document.hidden) {
+                jump.deadline = Date.now() + JUMP_MS;
+                return;
+            }
+            if (Date.now() > jump.deadline) return endJump(true);
+            // Плеер ответил, но серия ещё не идёт (реклама, медленная сеть): дальше зритель ждёт в развёрнутом плеере
+            if (jump.aliveAt && !jump.opened && Date.now() - jump.aliveAt > JUMP_COVER_MS) openJumpPlayer();
+            if (jump.finishing || Date.now() < jump.waitUntil) return;
+            const page = provider.pageEpisodes?.();
+            if (page?.list?.length && String(page.current) !== request.episode) {
+                // Сайт мог пропустить нажатие, пока загружался
+                if (jump.chosen && Date.now() - jump.chosenAt > JUMP_RETRY_MS) jump.chosen = false;
+                if (!jump.chosen && page.list.some(n => String(n) === request.episode)) {
+                    const list = page.list.map(String);
+                    const dir = list.indexOf(request.episode) < list.indexOf(String(page.current)) ? 'prev' : 'next';
+                    const plan = nav.request({ dir, source: 'clip', current: page.current, list, target: request.episode });
+                    if (!plan?.to) return;
+                    // A direct jump must not enable the site's next-episode marathon.
+                    jump.chosen = provider.openByNumber ? provider.openByNumber(plan.to) : provider.openEpisode(plan.to);
+                    if (!jump.chosen) nav.cancel();
+                    jump.chosenAt = Date.now();
+                    jump.waitUntil = Date.now() + 1200;
+                }
+                return;
+            }
+            const wins = new Set(provider.getPlayerWindows());
+            const shown = [...document.querySelectorAll('iframe')].filter(f => f.offsetWidth && wins.has(f.contentWindow));
+            if (!shown.length) return revealPlayer();
+            for (const frame of shown) {
+                jump.windows.add(frame.contentWindow);
+                postDeep(frame.contentWindow, { ...request, type: 'AG_CLIP_SEEK', wanted: jump.wanted, selected: !!page?.current, deadline: Math.min(jump.deadline, Date.now() + JUMP_SEEK_MS) });
+            }
+        };
+        // Сайты DLE меняют хвост адреса тайтла (…-u1.html → …-n2.html) и сами переводят со старого на новый.
+        // Вкладку открыла видеотека по адресу клипа, поэтому подходит любая страница тайтла, на которую она пришла
+        const samePage = (path) => path === location.pathname || provider.isTitlePage();
+        const beginJump = (request, sender, reply) => {
+            if (request?.type !== 'AG_CLIP_JUMP' || sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('moments/index.html') ||
+                request.site !== site.id || !samePage(request.path) || !Number.isFinite(request.time) || request.time < 0) return false;
+            openJump(request);
+            reply({ ready: jump.request.id === request.id });
+            return false;
+        };
+        const openJump = (request) => {
+            if (!jump) {
+                const cover = document.createElement('div');
+                cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0e0e15;color:#fff;display:grid;place-content:center;text-align:center;font:600 17px system-ui;gap:18px';
+                cover.textContent = 'Anime+   ·   Открываем серию ' + request.episode + '…';
+                const cancel = document.createElement('button');
+                cancel.textContent = 'Показать сайт';
+                cancel.style.cssText = 'background:#292934;color:white;cursor:pointer;border:0;border-radius:10px;padding:12px';
+                cancel.onclick = () => endJump();
+                cover.append(cancel);
+                document.body.append(cover);
+                jump = { request, cover, windows: new Set(), revealAt: 0, deadline: Date.now() + JUMP_MS, timer: setInterval(advanceJump, 250) };
+                const own = jump;
+                Promise.resolve(provider.getTitleInfo()).then((info) => { own.wanted = provider.getWantedSeason(info); }).catch(() => {});
+            }
+        };
+        // Плеер потерял ссылку и попросил перезагрузить страницу: переход продолжается после загрузки
+        const keepJump = () => {
+            if (!jump) return;
+            try { sessionStorage.setItem(JUMP_KEY, JSON.stringify({ request: jump.request, until: Date.now() + JUMP_MS })); } catch (e) {}
+        };
+        try {
+            const kept = JSON.parse(sessionStorage.getItem(JUMP_KEY) || 'null');
+            sessionStorage.removeItem(JUMP_KEY);
+            if (kept?.until > Date.now() && kept.request.site === site.id && samePage(kept.request.path)) openJump(kept.request);
+        } catch (e) {}
+        if (chrome.runtime?.onMessage) {
+            chrome.runtime.onMessage.addListener(beginJump);
+            scope.add(() => { chrome.runtime.onMessage.removeListener?.(beginJump); endJump(); });
+        }
+        scope.listen(document, 'keydown', e => { if (e.key === 'Escape') endJump(); });
 
         const clearAncestors = () => {
             document.querySelectorAll('.ag-pfs-ancestor').forEach(el => el.classList.remove('ag-pfs-ancestor'));
@@ -384,7 +505,31 @@
                     sendSkipData(e.source);
                     break;
                 }
+                case 'AG_CLIP_ALIVE':
+                case 'AG_CLIP_READY': {
+                    if (!jump || jump.finishing || jump.request.id !== data.id || document.hidden) break;
+                    let parent = e.source;
+                    try {
+                        while (parent && parent.parent !== window && parent.parent !== parent) parent = parent.parent;
+                    } catch { break; }
+                    if (!jump.windows.has(parent) || !provider.getPlayerWindows().includes(parent)) break;
+                    if (data.type === 'AG_CLIP_ALIVE') {
+                        jump.aliveAt = jump.aliveAt || Date.now();
+                        if (data.ad && !jump.opened) openJumpPlayer();
+                        break;
+                    }
+                    jump.finishing = true;
+                    // Зритель мог уже сам выйти из развёрнутого плеера: второй раз не разворачиваем
+                    try { if (!jump.opened) await setPseudoFs('enable', e.source); }
+                    finally { endJump(!jump?.opened && !fsContainer); }
+                    break;
+                }
                 case 'AG_GET_START': {
+                    if (jump) {
+                        const { episode } = jump.request;
+                        post(e.source, { type: 'AG_START', season: jump.request.season || jump.wanted || provider.getWantedSeason(await provider.getTitleInfo()), last: { episode } });
+                        break;
+                    }
                     const about = await provider.getTitleInfo();
                     // Серию могли смотреть и на другом сайте: учёт просмотра знает место остановки на всех
                     const tracker = window.__agProgressTrackerActive;
@@ -399,6 +544,7 @@
                     try { last = Number(sessionStorage.getItem(key)) || 0; } catch (err) {}
                     if (Date.now() - last < RELOAD_EVERY_MS) break;
                     try { sessionStorage.setItem(key, String(Date.now())); } catch (err) {}
+                    keepJump();
                     location.reload();
                     break;
                 }
@@ -408,7 +554,10 @@
                 case 'AG_VIDEO_PROGRESS':
                     keyTarget = e.source;
                     if (data.isEnded) lastPlayed = null;
-                    else if (data.duration >= MIN_EPISODE_SEC) lastPlayed = { episode: data.episode, time: data.currentTime, volume: data.volume, at: Date.now() };
+                    else if (data.duration >= MIN_EPISODE_SEC) {
+                        const episode = data.episode ?? (provider.recoveryTarget && provider.getEpisode());
+                        lastPlayed = { episode, time: data.currentTime, volume: data.volume, at: Date.now() };
+                    }
                     break;
                 case 'AG_PLAYER_NOW':
                     playerNow = { player: data.player, voice: data.voice, season: data.season, duration: data.duration };
@@ -420,6 +569,21 @@
                         handoff = null;
                     }
                     break;
+                case 'AG_STALL': {
+                    if (!settings.autoRecover || !provider.recoveryTarget || document.hidden || keyTarget !== e.source ||
+                        !lastPlayed?.episode || !Number.isFinite(data.time) ||
+                        Math.abs(lastPlayed.time - data.time) > 5 || Date.now()-lastPlayed.at > 45000 ||
+                        Date.now()-lastRecovery < 120000 || !navigator.onLine ||
+                        (data.episode != null && String(data.episode) !== String(lastPlayed.episode)) ||
+                        String(provider.getEpisode()) !== String(lastPlayed.episode)) break;
+                    const next = provider.recoveryTarget();
+                    if (!next) break;
+                    lastRecovery = Date.now();
+                    lastPlayed.time = data.time;
+                    startHandoff();
+                    next.click();
+                    break;
+                }
                 case 'AG_SHELL_PICK':
                     // Серию зритель выбрал сам по номеру: замок и слежка за целью не нужны
                     if (data.kind === 'episodes') nav.viewer();

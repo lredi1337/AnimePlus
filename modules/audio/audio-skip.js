@@ -91,24 +91,82 @@
         return { segment: { base: startTime, expected: currentTime, speed: rate }, fresh: true };
     }
 
+    // У элемента video может быть только один MediaElementSource. Анализ слышит исходный сигнал.
+    const routes = new WeakMap();
+    const attempts = new WeakMap();
+    function connectOutput(video,ctx) {
+        const source = ctx.createMediaElementSource(video);
+        source.connect(ctx.destination);
+        const route = {ctx,source,enabled:false};
+        routes.set(video,route);
+        const wake = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+        ctx.addEventListener('statechange',wake);
+        video.addEventListener('play',wake);
+        return route;
+    }
+
+    function balance(video,enabled) {
+        let route = routes.get(video);
+        if (!route) {
+            if (!enabled || video.paused || !String(video.currentSrc).startsWith('blob:') ||
+                attempts.get(video) === video.currentSrc || !window.AudioContext) return;
+            attempts.set(video,video.currentSrc);
+            let ctx;
+            try {
+                ctx = new window.AudioContext();
+                if (ctx.state !== 'running') {
+                    ctx.close().catch(() => {});
+                    video.addEventListener('play',()=>attempts.delete(video),{once:true});
+                    return;
+                }
+                route = connectOutput(video,ctx);
+            } catch {
+                if (ctx) ctx.close().catch(() => {});
+                return;
+            }
+        }
+        if (route.enabled === enabled) return;
+        const {ctx,source} = route;
+        if (enabled) {
+            if (!route.compressor) {
+                const comp = ctx.createDynamicsCompressor();
+                comp.threshold.value = -22;
+                comp.knee.value = 14;
+                comp.ratio.value = 4;
+                comp.attack.value = 0.008;
+                comp.release.value = 0.32;
+                comp.connect(ctx.destination);
+                route.compressor = comp;
+            }
+            source.connect(route.compressor);
+            source.disconnect(ctx.destination);
+        } else {
+            source.connect(ctx.destination);
+            source.disconnect(route.compressor);
+        }
+        route.enabled = enabled;
+    }
+
     async function createListener(video, onChunk) {
         // Видео с другого домена без CORS в графе становится тишиной и пользователь потерял бы звук
         if (!String(video.currentSrc || '').startsWith('blob:')) return null;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return null;
-        const ctx = new AudioCtx();
+        let ctx = routes.get(video)?.ctx || new AudioCtx();
         if (ctx.state !== 'running') {
             try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
         }
         if (ctx.state !== 'running') {
-            ctx.close().catch(() => {});
+            if (!routes.has(video)) ctx.close().catch(() => {});
             return null;
         }
         let source;
         let passive = false;
         try {
-            source = ctx.createMediaElementSource(video);
-            source.connect(ctx.destination);
+            const route = routes.get(video) || connectOutput(video,ctx);
+            if (ctx !== route.ctx) ctx.close().catch(() => {});
+            ctx = route.ctx;
+            source = route.source;
         } catch (e) {
             // Плеер сам подключён к обработке звука (Alloha, Aksor), а подключиться можно только один раз. Берём копию звука: зритель слышит всё как раньше
             source = await captureSource(ctx, video);
@@ -128,8 +186,10 @@
         const stopFeed = () => { proc.onaudioprocess = null; };
         // Браузер может приостановить контекст: без него не будет слышно и само видео
         const wake = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-        ctx.addEventListener('statechange', wake);
-        video.addEventListener('play', wake);
+        if (passive) {
+            ctx.addEventListener('statechange', wake);
+            video.addEventListener('play', wake);
+        }
         return { ctx, stopFeed, passive };
     }
 
@@ -560,5 +620,5 @@
         };
     }
 
-    globalThis.AgAudioSkip = { create, liveSegment, silenceStep, parseNativeMarks, marksFromSite, siteMarkFits, extendEnding, splitNativeMarks, songInEpisode, chooseTimings };
+    globalThis.AgAudioSkip = { balance, create, liveSegment, silenceStep, parseNativeMarks, marksFromSite, siteMarkFits, extendEnding, splitNativeMarks, songInEpisode, chooseTimings };
 })();

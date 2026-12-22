@@ -32,17 +32,38 @@ function bindPopupPoster(img, animeId) {
 async function renderSelectorHealth() {
     const box = document.getElementById('selectorHealth');
     if (!box) return;
-    const { ag_selector_health: health = {} } = await chrome.storage.local.get(['ag_selector_health']);
+    const { ag_selector_health: health = {}, ag_selector_health_closed: closed = {} } =
+        await chrome.storage.local.get(['ag_selector_health', 'ag_selector_health_closed']);
     const WEEK = 7 * 24 * 60 * 60 * 1000;
-    const broken = Object.entries(health)
+    const signature = (h) => h.missing.join(',');
+    const shown = Object.entries(health)
         .filter(([, h]) => h && Array.isArray(h.missing) && h.missing.length > 0 && Date.now() - h.ts < WEEK)
-        .map(([site]) => (AgSites.byId(site) || { name: site }).name);
+        // Закрытое предупреждение вернётся, только если на сайте сломается что-то другое
+        .filter(([site, h]) => closed[site] !== signature(h));
+    const broken = shown.map(([site]) => (AgSites.byId(site) || { name: site }).name);
     if (broken.length === 0) return;
-    box.textContent = `${broken.join(' и ')}: сайт изменил разметку, часть функций может не работать. Подробности — в консоли страницы.`;
+    const text = document.createElement('span');
+    text.textContent = `${broken.join(' и ')}: сайт изменил разметку, часть функций может не работать. Подробности — в консоли страницы.`;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'health-close';
+    close.title = 'Закрыть';
+    close.setAttribute('aria-label', 'Закрыть предупреждение');
+    close.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+    close.onclick = () => {
+        box.hidden = true;
+        chrome.storage.local.set({ ag_selector_health_closed: { ...closed, ...Object.fromEntries(shown.map(([site, h]) => [site, signature(h)])) } });
+    };
+    box.replaceChildren(text, close);
     box.hidden = false;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    const inHome=window.parent!==window && new URLSearchParams(location.search).get('panel')==='shiki';
+    if(inHome){
+        document.documentElement.classList.add('home-shiki');
+        document.querySelector('[data-page="2"]').click();
+    }
     AgUI.hydrate();
     renderSelectorHealth().catch(() => {});
     // --- State & Settings ---
@@ -147,6 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (statusText) statusText.textContent = STATUS_ON;
 
 
+            if(!inHome) window.agPopupPlayer?.(activeTab);
             // Ask for page info
             chrome.tabs.sendMessage(activeTab.id, { type: 'AG_GET_PAGE_INFO' }, (response) => {
                 const musicLoading = document.getElementById('music-loading');
@@ -163,6 +185,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 pageInfo = response;
+                const currentLibrary = document.getElementById('currentLibrary17');
+                const pageTitle = response.title || response.origTitle;
+                if (currentLibrary && pageTitle && (!response.siteId || response.siteId === currentSite.id)) {
+                    currentLibrary.href = '../home/home.html?q=' + encodeURIComponent(pageTitle.slice(0,120));
+                    currentLibrary.textContent = 'Выбрать сезон и добавить · ' + pageTitle;
+                    currentLibrary.hidden = false;
+                }
                 if (response.title) {
                     const header = document.getElementById('anime-info-header');
                     if (header) {
@@ -197,7 +226,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Цвет окна один на все сайты: красный цвет бренда из tokens.css, цветом сайта отмечен только его значок
     function applySiteTheme(site) {
         const name = document.getElementById('siteCurrentName');
-        if (name) name.textContent = site ? site.name : 'Выбрать сайт';
+        if (name) name.textContent = site ? site.name : 'Сайты';
+        document.getElementById('sitesIcon').hidden=!!site;
+        statusBox.hidden=!site;
         if (sitesToggle) {
             sitesToggle.classList.toggle('is-hint', !sitesSeen());
             sitesToggle.title = site ? 'Все сайты с аниме' : 'Выбрать сайт с аниме';
@@ -280,10 +311,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             li.className = 'site-tile' + (isCurrent(site) ? ' is-current' : '') + (enabled ? '' : ' is-off');
             li.dataset.site = site.id;
             li.innerHTML = `
-                <button type="button" class="site-tile-open" title="Открыть ${escapeHtml(site.hosts[0])}">
+                <button type="button" class="site-tile-open" title="Открыть ${escapeHtml(new URL(homeOf(site)).hostname)}">
                     <span class="site-badge" style="background:${site.color}; color:${AgUI.onAccent(site.color)}">${escapeHtml(site.short)}</span>
                     <span class="site-tile-name">${escapeHtml(site.name)}</span>
-                    <span class="site-tile-host">${isCurrent(site) ? 'открыт сейчас' : escapeHtml(site.hosts[0])}</span>
+                    <span class="site-tile-host visually-hidden">${isCurrent(site) ? 'открыт сейчас' : escapeHtml(site.hosts[0])}</span>
                 </button>
                 <label class="site-switch" title="${enabled ? 'Выключить' : 'Включить'} Anime+ на ${escapeHtml(site.name)}">
                     <input type="checkbox" ${enabled ? 'checked' : ''} aria-label="Anime+ на ${escapeHtml(site.name)}">
@@ -296,10 +327,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         }));
     }
 
+    const manage=document.getElementById('manageSites');
+    function manageMode(value){
+        sitesPanel.classList.toggle('managing',value);
+        manage.setAttribute('aria-pressed',String(value));
+        manage.textContent=value?'Готово':'Управление';
+        document.getElementById('sitesHeading').textContent=value?'Anime+ на сайтах':'Открыть сайт';
+    }
+    manage.onclick=()=>manageMode(!sitesPanel.classList.contains('managing'));
+    const closeSites=()=>{
+        if(!sitesPanel.hidden){sitesToggle.click();sitesToggle.focus();}
+    };
+    document.getElementById('closeSites').onclick=closeSites;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSites();});
+    document.addEventListener('click',e=>{
+        if(!sitesPanel.hidden&&!sitesToggle.contains(e.target)&&!sitesPanel.contains(e.target))closeSites();
+    });
     if (sitesToggle && sitesPanel) {
         sitesToggle.addEventListener('click', () => {
             const open = sitesPanel.hidden;
             sitesPanel.hidden = !open;
+            manageMode(false);
+            extBody.inert=open;
+            document.getElementById('popupApp').classList.toggle('choosing-site',open);
             sitesToggle.setAttribute('aria-expanded', String(open));
             try { localStorage.setItem(SITES_SEEN_KEY, '1'); } catch (e) {}
             sitesToggle.classList.remove('is-hint');
@@ -326,6 +376,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnRandom) btnRandom.addEventListener('click', () => {
         chrome.tabs.create({ url: AgSites.randomPageUrl() }).catch(() => {}).finally(() => window.close());
     });
+    document.getElementById('btnClips')?.addEventListener('click',()=>{
+        Promise.resolve(chrome.tabs.create({url:chrome.runtime.getURL('moments/index.html')})).then(()=>window.close()).catch(()=>showToast(siteToast,'Не удалось открыть клипы'));
+    });
     // Подбор аниме вопросами: тоже своя вкладка
     const btnPick = document.getElementById('btnPick');
     if (btnPick) btnPick.addEventListener('click', () => {
@@ -340,6 +393,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!item.btn || !item.panel) return;
         item.btn.addEventListener('click', () => {
             const isOpen = item.panel.style.display === 'block';
+            item.btn.setAttribute('aria-expanded', String(!isOpen));
             panelsList.forEach(other => {
                 if (other.panel) other.panel.style.display = 'none';
                 if (other.btn) other.btn.classList.remove('active');
@@ -362,11 +416,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         chrome.tabs.create({ url: chrome.runtime.getURL(`options/options.html${query ? `?${query}` : ''}#support`) });
     });
 
-    // --- Footer Links ---
+    // --- Каталог Shikimori в библиотеке ---
     if (btnShiki) {
         btnShiki.onclick = () => {
-            showToast(trackerToast, "Открывается профиль на Shikimori");
-            window.open('https://shikimori.io/animes', '_blank');
+            showToast(trackerToast, "Открывается каталог Shikimori");
+            window.open('https://shikimori.io/animes', '_blank', 'noopener');
         };
     }
 
@@ -494,32 +548,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         const card = document.getElementById('continueCard');
         if (!card) return;
         try {
-            const data = await chrome.storage.local.get(['ag_watch_history']);
+            const data = await chrome.storage.local.get(['ag_watch_history', 'ag_shared_progress']);
             const last = Array.isArray(data.ag_watch_history) ? data.ag_watch_history[0] : null;
             const unfinished = (i) => !i.episodesTotal || i.episodesWatched < i.episodesTotal;
             const item = last
-                ? watchingItems.find(i => (last.id && (i.animeId || i.id) === last.id) || [i.russian, i.name].includes(last.russian) || (last.name && i.name === last.name))
+                ? watchingItems.find(i => last.id ? String(i.animeId || i.id) === String(last.id) :
+                    [last.russian,last.name].some(name => name && (i.russian === name || i.name === name)))
                 : watchingItems.find(unfinished);
             if (!last && !item) {
                 card.hidden = true;
                 return;
             }
 
-            const title = (last && last.russian) || item.russian || item.name;
+            const title = last?.russian || last?.name || item?.russian || item?.name || 'Аниме';
+            const historyId=Number(last?.id||item?.animeId||item?.id);
+            document.getElementById('historySave').href='../home/home.html?'+(historyId>0?'anime='+historyId:'q='+encodeURIComponent(title));
             const posterRaw = (item && item.poster) || (last && last.poster) || POPUP_PLACEHOLDER_POSTER;
             const poster = (window.agNormalizePosterUrl && window.agNormalizePosterUrl(posterRaw)) || posterRaw;
             for (const id of ['continueBg', 'continuePoster']) {
                 const img = document.getElementById(id);
                 img.src = poster;
+                img.hidden=posterRaw===POPUP_PLACEHOLDER_POSTER;
                 bindPopupPoster(img, item && (item.animeId || item.id));
             }
             document.getElementById('continueTitle').textContent = title;
             document.getElementById('continueMeta').textContent = item && unfinished(item)
                 ? `Серия ${item.episodesWatched + 1}${item.episodesTotal ? ` из ${item.episodesTotal}` : ''}`
-                : 'Недавно смотрели';
-            const hasProgress = !!(item && item.episodesTotal);
+                : (AgSites.byUrl(last?.url || '')?.name || 'Недавно смотрели');
+            const position = last?.id && window.AgLibrary?.latestProgress(last.id,data.ag_shared_progress);
+            if (position && position[1].position > 0) {
+                const sec = Math.floor(position[1].position);
+                document.getElementById('continueMeta').textContent = 'Серия ' + position[0].split('#')[1] + ' · ' +
+                    Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2,'0');
+            }
+            const timed=position?.[1]?.duration>0;
+            const hasProgress = timed || !!(item && item.episodesTotal);
             document.getElementById('continueProgress').hidden = !hasProgress;
-            if (hasProgress) document.getElementById('continueBar').style.width = `${Math.min(100, Math.round(item.episodesWatched / item.episodesTotal * 100))}%`;
+            if (hasProgress) document.getElementById('continueBar').style.width = `${Math.min(100, Math.round(100*(timed?position[1].position/position[1].duration:item.episodesWatched/item.episodesTotal)))}%`;
 
             let play = document.getElementById('continuePlay');
             if (!play) {
@@ -533,7 +598,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             play.innerHTML = AgUI.icon('play', 18);
             play.onclick = () => {
-                if (last && last.url) window.open(last.url, '_blank');
+                const site = last?.url?.startsWith('https://') && AgSites.byUrl(last.url);
+                if (site && AgSites.isEnabled(settings,site.id)) window.open(last.url, '_blank','noopener');
+                else if (last) {
+                    const query = Number(last.id) > 0 ? 'anime=' + Number(last.id) : 'q=' + encodeURIComponent(title);
+                    chrome.tabs.create({url:chrome.runtime.getURL('home/home.html?' + query)});
+                }
                 else if (item) watchItem(item, play, 18);
                 else window.open(`https://jut-su.net/?do=search&subaction=search&story=${encodeURIComponent(title)}&ag_from=animeplus`, '_blank');
             };
@@ -846,6 +916,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
     loadShikiStatus();
+    if(inHome)chrome.storage.onChanged?.addListener((changes,area)=>{
+        if(area==='local'&&changes.ag_settings){settings=changes.ag_settings.newValue||{};updateToggleState();}
+    });
 
     // --- Музыка: опенинг и эндинг текущей серии на YouTube ---
     // Сразу показываются строки с обычным поиском. Затем номер песни уточняется по нашей базе песен,

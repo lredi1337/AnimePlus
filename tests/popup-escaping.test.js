@@ -53,7 +53,7 @@ async function openPopup({ store = {}, page = { title: 'Тайтл', origTitle: 
     w.fetch = fetchImpl || (async () => ({ ok: false, status: 404, json: async () => ({}), text: async () => '' }));
     w.opened = [];
     w.open = (url) => { w.opened.push(url); return null; };
-    for (const f of ['credentials.js', 'config.js', 'modules/shared/sites.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/music-link.js', 'popup/popup.js']) w.eval(read(f));
+    for (const f of ['credentials.js', 'config.js', 'modules/shared/sites.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/music-link.js', 'modules/shared/library.js','popup/popup.js']) w.eval(read(f));
     // DOMContentLoaded jsdom шлёт сам: второй, ручной, запускал окно дважды
     await tick();
     return w;
@@ -128,4 +128,27 @@ test('пустой ответ списка очищает кэшированны
     assert.ok(await waitFor(() => w.document.getElementById('shiki-watching-list').textContent.includes('пока ничего нет')));
     assert.equal(w.document.getElementById('continueCard').hidden, true);
     w.close();
+});
+
+test('Library: open season search from active title without guessing its ID', async ()=>{
+    const w=await openPopup({page:{title:'Повелитель II & III'}});
+    try {
+        const link=await waitFor(()=>w.document.querySelector('#currentLibrary17[href]'));
+        assert.equal(new URL(link.href).searchParams.get('q'),'Повелитель II & III');
+        assert.equal(link.hidden,false);
+    } finally { w.close(); }
+});
+
+test('Continue card uses the exact season and unfinished episode for simultaneous timestamps',async t=>{
+    const ts=Date.now();
+    const w=await openPopup({
+        store:{ag_watch_history:[{id:12,russian:'Один тайтл',url:'https://animego.me/anime/12'}],
+            ag_shared_progress:{'12#2':{ts,position:0},'12#3':{ts,position:179}}},
+        replies:{shiki_get_status:{isLoggedIn:true,user:{id:5}},get_shiki_watching_list:{success:true,userId:5,
+            items:[{animeId:11,russian:'Один тайтл',episodesTotal:12,episodesWatched:4}]}}
+    });
+    t.after(()=>w.close());
+    await waitFor(()=>w.document.getElementById('continueMeta').textContent.includes('2:59'));
+    assert.equal(w.document.getElementById('continueMeta').textContent,'Серия 3 · 2:59');
+    assert.equal(w.document.getElementById('continueProgress').hidden,true);
 });

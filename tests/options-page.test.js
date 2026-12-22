@@ -37,6 +37,30 @@ async function openPage(initial, { search = '', extra = {} } = {}) {
 
 const names = (doc) => [...doc.querySelectorAll('.voice .name')].map(e => e.textContent);
 
+test('Просмотр: поиск, независимые переключатели и обновление из плеера',async t=>{
+    const {w,doc,store,changeFromOutside} = await openPage({autoSkip:false});
+    t.after(()=>w.close());
+    const id = key=>doc.getElementById(key);
+    const query = id('prefQuery');
+    query.value = 'нормализация';
+    query.oninput();
+    id('prefResults').querySelector('a').click();
+    assert.equal(w.location.hash,'#watch');
+    assert.equal(doc.activeElement,id('evenSound'));
+    assert.equal(id('evenSound').checked,false);
+    id('evenSound').click();
+    await tick();
+    assert.equal(store.ag_settings.evenSound,true);
+    assert.equal(id('autoRecover').checked,false);
+    id('autoSkipEd').click();
+    await tick();
+    assert.equal(store.ag_settings.autoSkip,true);
+    assert.equal(store.ag_settings.autoSkipOp,false);
+    changeFromOutside({autoRecover:true});
+    await tick();
+    assert.equal(id('autoRecover').checked,true);
+});
+
 // В jsdom нет раскладки: строка высотой 36 px, шаг 40 px, место строки — её место в списке
 function layoutVoices(w, doc) {
     const list = doc.getElementById('voiceList');

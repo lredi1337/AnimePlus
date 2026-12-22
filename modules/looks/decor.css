@@ -99,3 +99,14 @@
 [data-look="magazine"] [data-pane="look"] .list-head b { font-family: Unbounded, sans-serif; }
 /* Карточки стилей на бумаге страницы, как в макете */
 .look-card { background: var(--ap-surface); }
+
+/* Меню серии и новые элементы настроек. */
+[data-look] .sch__card .sch__actions,[data-look] .layout .page .card,[data-look] .layout .side-box,[data-look] #prefResults{
+    border-radius:var(--ap-radius-lg);border-width:var(--ap-bw);box-shadow:var(--ap-shadow)}
+[data-look] .sch__actions :is(button,a.sch__dub,select.sch__plan),[data-look] #watchRows .row,[data-look] #prefQuery,[data-look] .layout .nav-item,[data-look] #prefResults a{border-radius:var(--ap-radius)}
+[data-look] #watchRows .row,[data-look] #prefQuery{border-width:var(--ap-bw)}
+[data-look=manga] .sch__card .sch__actions,[data-look=manga] #watchRows .row,[data-look=manga] #prefQuery{border-color:var(--ap-text);box-shadow:3px 3px 0 var(--ap-text)}
+[data-look=manga] .sch__card .sch__more,[data-look=magazine] .sch__card .sch__more{border-radius:0;background:var(--ap-text);color:var(--ap-bg)}
+[data-look=arcade] .sch__card .sch__actions,[data-look=arcade] #watchRows .row:has(input:checked){border-color:var(--ap-accent);box-shadow:0 0 16px var(--ap-accent-soft)}
+[data-look=cinema] .sch__actions .sch__dub.is-ready{color:var(--ap-warning)}
+[data-look=bento] .sch__actions .sch__watch{background:var(--ap-raised)}

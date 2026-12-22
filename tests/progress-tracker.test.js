@@ -59,6 +59,7 @@ test('Kodik: 80% просмотра → ровно одна синхрониза
     await flush();
     assert.equal(env.syncs().length, 1);
     const s = env.syncs()[0];
+    assert.equal(s.watchedLocally,true);
     assert.deepEqual({ id: s.shikimoriId, ep: s.episode }, { id: 62218, ep: 3 });
 });
 
@@ -100,6 +101,7 @@ const playOurs = (env, from, to, duration = 1400) => {
 };
 
 // Ответ приходит после проверки общего места остановки, поэтому не сразу
+
 const askResume = async (env, wait = flush) => {
     const replies = [];
     const replyTargets = [];

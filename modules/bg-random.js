@@ -219,17 +219,18 @@ async function getRandomAnimeCard(message = {}) {
 async function getAnimeCard(message = {}) {
     const id = parseInt(message.id, 10);
     if (!(id > 0)) return { anime: null, reason: 'invalid' };
-    const anime = await animeCardFor({ id });
-    return anime.name || anime.russian ? { anime } : { anime: null, reason: 'error' };
+    const anime = await animeCardFor({ id },message.deferFranchise === true);
+    return anime.name || anime.russian || (message.deferFranchise && anime.screenshots.length)
+        ? { anime } : { anime: null, reason: 'error' };
 }
 
-async function animeCardFor(chosen) {
+async function animeCardFor(chosen, deferFranchise = false) {
     // Жанры и описание есть только в карточке тайтла, все кадры — отдельным запросом; без них показываем то, что знаем из каталога
     // Франшиза — вместе с карточкой: блок «Порядок просмотра» появляется сразу, страница не меняет высоту
     const [detailsRaw, screensRaw, franchiseRes] = await Promise.all([
         fetchShikimoriApi(`/api/animes/${chosen.id}`).catch(() => null),
         fetchShikimoriApi(`/api/animes/${chosen.id}/screenshots`).catch(() => null),
-        getFranchise(chosen.id).catch(() => null)
+        deferFranchise ? null : getFranchise(chosen.id).catch(() => null)
     ]);
     const details = detailsRaw || {};
     const full = { ...chosen, ...details };
@@ -243,6 +244,8 @@ async function animeCardFor(chosen) {
         score: full.score && parseFloat(full.score) > 0 ? String(full.score) : '',
         year: full.aired_on ? String(full.aired_on).slice(0, 4) : '',
         episodes: full.episodes || full.episodes_aired || 0,
+        duration: Number(full.duration) || 0,
+        aired: Number(full.episodes_aired) || 0,
         status: full.status || '',
         studio: Array.isArray(full.studios) && full.studios[0] ? String(full.studios[0].name || '') : '',
         genres: (Array.isArray(full.genres) ? full.genres : []).map(g => g.russian || g.name).filter(Boolean).slice(0, 4),

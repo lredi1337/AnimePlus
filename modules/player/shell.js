@@ -240,6 +240,42 @@
             }
         }
 
+        let clipKey='', clipRequest=0, clipList=[], retryAt=0, revision=0;
+        const clipsChanged=(changes,area)=>{
+            if(area==='local' && changes.ag_clips_revision)revision++;
+        };
+        if(options.clipRanges)root.chrome?.storage?.onChanged?.addListener?.(clipsChanged);
+        function clipAt(at){
+            const px=track.getBoundingClientRect().width;
+            const min=px?3*video.duration/px:0;
+            return clipList.find(c=>at>=c.start && at<=Math.max(c.end,c.start+min));
+        }
+        function syncClips(v,ad){
+            if(!options.clipRanges)return;
+            const ready=v && !ad && mode==='play' && Number.isFinite(v.duration) && v.duration>=60;
+            const ctx=ready?options.clipContext():null;
+            const key=ctx?JSON.stringify([v.currentSrc,v.duration,ctx.episode,ctx.season,ctx.player,headKey,revision]):'';
+            if(key===clipKey && (!retryAt || Date.now()<retryAt))return;
+            clipKey=key;
+            retryAt=0;
+            const request=++clipRequest;
+            const box=$('.clip-zones');
+            box.replaceChildren();
+            clipList=[];
+            if(!ctx)return;
+            Promise.resolve().then(()=>options.clipRanges(ctx)).then(list=>{
+                if(destroyed || request!==clipRequest || video!==v)return;
+                if(!Array.isArray(list)){retryAt=Date.now()+5000;return;}
+                clipList=list.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&c.start<v.duration);
+                for(const c of clipList){
+                    const zone=document.createElement('i');
+                    zone.className='clip-zone';
+                    zone.style.left=(100*c.start/v.duration)+'%';
+                    zone.style.width=(100*(Math.min(v.duration,c.end)-c.start)/v.duration)+'%';
+                    box.appendChild(zone);
+                }
+            }).catch(()=>{if(request===clipRequest)retryAt=Date.now()+5000;});
+        }
         function renderZones() {
             const box = $('.zones');
             box.replaceChildren();
@@ -540,6 +576,27 @@
             scroll.appendChild(toggleRow('Автозапуск серии', s.autoPlay !== false, v => set({ autoPlay: v })));
             scroll.appendChild(toggleRow('Пропуск по звуку', s.audioSkip !== false, v => set({ audioSkip: v })));
             scroll.appendChild(toggleRow('Двойной клик: перемотка и весь экран', s.showDBL !== false, v => set({ showDBL: v })));
+            if (root.AgClip && video && mode === 'play') {
+                cap('Клипы · Бета');
+                const feedback = document.createElement('div');
+                feedback.className = 'cap';
+                feedback.setAttribute('role','status');
+                const edit = document.createElement('button');
+                edit.className = 'row';
+                edit.textContent = 'Создать клип';
+                edit.title = 'Бета-версия. Создание и сохранение клипов могут работать нестабильно.';
+                edit.onclick = () => {
+                    if (!video || !Number.isFinite(video.duration) || video.duration < 60 || mode !== 'play') {
+                        feedback.textContent = 'Дождитесь начала серии';
+                        return;
+                    }
+                    if (editor) return;
+                    feedback.textContent = 'Открываю редактор…';
+                    startClip(()=>{feedback.textContent = 'Не удалось передать видео. Попробуйте ещё раз.';});
+                };
+                scroll.appendChild(edit);
+                scroll.appendChild(feedback);
+            }
             const more = document.createElement('button');
             more.className = 'row';
             more.innerHTML = '<span class="name">Озвучка, клавиши и другие настройки</span>';
@@ -706,7 +763,10 @@
             const tip = $('.tip');
             const t = options.getTimings() || {};
             const inPart = (p) => t[p] && t[p].end > t[p].start && at >= t[p].start && at <= t[p].end;
-            const name = inPart('op') ? 'Опенинг' : inPart('ed') ? 'Эндинг' : '';
+            const part = inPart('op') ? 'Опенинг' : inPart('ed') ? 'Эндинг' : '';
+            const clip = clipAt(at);
+            const name = [clip && 'Клип',part].filter(Boolean).join(' · ');
+            tip.classList.toggle('clip-tip',!!clip);
             tip.querySelector('.name').textContent = name;
             tip.querySelector('.name').style.display = name ? '' : 'none';
             tip.querySelector('.time').textContent = formatTime(at);
@@ -790,6 +850,7 @@
 
         function bindVideo(v) {
             if (video === v) return;
+            if (video) root.AgAudioSkip?.balance?.(video,false);
             video = v;
             seenMarked = false;
             closeFinale();
@@ -848,6 +909,52 @@
             return true;
         }
 
+        let sample = null;
+        let editor = null;
+        function startClip(failed) {
+            editor = root.AgClip.open(video,options.clipContext,ok=>{
+                editor = null;
+                if (ok) closePanel();
+                else failed();
+            });
+        }
+        // Only the player that answered the popup probe can act on the second message.
+        let popupKey;
+        function popupCommand(msg,sender,reply) {
+            if (msg?.type!=='AG_POPUP_PLAYER'||sender.url!==root.chrome.runtime.getURL('popup/popup.html')) return;
+            if (destroyed || mode!=='play' || !video || !Number.isFinite(video.duration) || video.duration<60 ||
+                !video.isConnected || !video.getClientRects().length || !root.AgClip) return;
+            if (msg.cmd==='info') {
+                popupKey ||= root.crypto.randomUUID();
+                const voices=listOf('voices');
+                reply({key:popupKey,title:titleName().trim(),meta:headKey,time:video.currentTime,duration:video.duration,
+                    voice:voices.find(v=>v.selected)?.title,choices:voices.length});
+            } else if (popupKey && msg.key===popupKey) {
+                if (msg.cmd==='clip' && !editor) {startClip(()=>{});reply({ok:true});}
+                else if (msg.cmd==='voices') {if(openPanel!=='voices')togglePanel('voices');reply({ok:true});}
+                else reply({ok:false});
+            }
+        }
+        root.chrome?.runtime?.onMessage?.addListener(popupCommand);
+        function monitor(v, active) {
+            if (!active || !settings().autoRecover || !options.stalled || document.hidden ||
+                !navigator.onLine || v.paused || v.ended || v.seeking || v.error || v.playbackRate <= 0 ||
+                !(Number.isFinite(v.duration) && v.duration >= 60 && v.currentTime >= 5 && v.duration-v.currentTime > 10)) {
+                sample = null;
+                return;
+            }
+            const now = performance.now();
+            if (sample?.video !== v || sample.src !== v.currentSrc || Math.abs(sample.time-v.currentTime) > 0.05 ||
+                now-sample.tick > 3000 || v.readyState >= 3) {
+                sample = {video:v,src:v.currentSrc,time:v.currentTime,start:now};
+            }
+            sample.tick = now;
+            if (!sample.sent && now-sample.start >= 20000) {
+                sample.sent = true;
+                options.stalled(v.currentTime);
+            }
+        }
+
         function sync() {
             applySkin();
             const v = player.video();
@@ -878,13 +985,20 @@
                 || !!(options.takingOver && options.takingOver());
             setMode(playerMode({ active: player.started(v), ready: player.ready(v), adPlaying, hasVideo: !!v, autoStarting }));
             // Только после запуска: до него идёт реклама, и родное меню трогать незачем
+            const watching = !!v && mode === 'play' && ad === 'none' && !gate && !autoStarting && !guideOpen;
+            if (editor && (adPlaying || editor.video !== v || editor.src !== v.currentSrc)) editor.cancel(false);
+            monitor(v, !!v && (mode === 'play' || mode === 'loading') && ad === 'none' &&
+                !autoStarting && !guideOpen && !editor && !openPanel);
+            if (v) root.AgAudioSkip?.balance?.(v, watching && settings().evenSound === true);
             if (mode === 'play' && player.refreshQuality) player.refreshQuality(v);
             if (guideOpen) wake();
+            if (mode === 'ad') syncClips(v,true);
             if (mode !== 'ad') {
                 // Серия и сезон меняются и без смены режима: например, плеер открывает нужный сезон ещё до запуска
                 const before = headKey;
                 renderHead();
                 if (headKey !== before) renderNav();
+                syncClips(v,adPlaying);
                 renderZones();
                 const full = document.body.dataset.agFsState === 'true';
                 if (full !== fullShown) {
@@ -918,7 +1032,7 @@
             }, text: 'Плеер тормозит? Здесь можно выбрать другой. Он продолжит с того же места и запустится сам, а полный экран не свернётся.' }
         ];
         const GUIDE_TIPS = [
-            { target: '.rail', pose: 'down', text: 'Опенинг и эндинг отмечены на шкале. Если автопропуск включён, они пропускаются сами.' },
+            { target: '.rail', pose: 'down', text: 'Клипы выделены золотым. Опенинг и эндинг отмечены на шкале. Если автопропуск включён, они пропускаются сами.' },
             { target: '.jump', pose: 'down', text: 'Меток нет или песня не пропустилась? Эта кнопка перематывает на 89 секунд.' },
             { target: '[data-act="episodes"]', pose: 'down', text: 'Эта кнопка открывает список серий. Серии меняются прямо здесь, даже в полном экране.' },
             { panel: 'episodes', target: '.grid', anchor: '[data-act="episodes"]', pose: 'right', text: 'Нажмите на номер, и серия сменится. Текущая серия выделена, просмотренные отмечены.' },
@@ -1069,6 +1183,10 @@
         function destroy() {
             if (destroyed) return;
             destroyed = true;
+            root.chrome?.runtime?.onMessage?.removeListener?.(popupCommand);
+            root.chrome?.storage?.onChanged?.removeListener?.(clipsChanged);
+            editor?.cancel(false);
+            if (video) root.AgAudioSkip?.balance?.(video,false);
             clearInterval(syncTimer);
             document.removeEventListener('ag-player-lists', onPlayerLists);
             document.removeEventListener('mousemove', wake);
@@ -1096,6 +1214,10 @@
         let spaceHandled = false;
 
         const onKey = (e) => {
+            if (editor) {
+                if (e.key === 'Escape') { e.stopPropagation(); editor.cancel(); }
+                return;
+            }
             if (mode === 'ad') return;
             if (e.key === 'Escape' && openPanel) {
                 e.stopPropagation();

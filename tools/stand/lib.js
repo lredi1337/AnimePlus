@@ -27,12 +27,25 @@ function launch({ proxy = null, windowSize = '1280,800' } = {}) {
     // Без звука: прогоны не должны звучать поверх того, что смотрит сам пользователь. Анализ звука это не мешает
     const args = ['--headless=new', '--mute-audio', `--window-size=${windowSize}`, '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'];
     if (proxy) args.unshift(`--proxy-server=${proxy}`);
-    const proc = spawn(CHROME, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    const proc = spawn(CHROME, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
     const out = proc.stdio[3];
     const inp = proc.stdio[4];
     let id = 0;
     let buf = '';
     const pending = new Map();
+    let stopped, crashpad = false;
+    proc.stderr.on('data',data=>{
+        if (/crash server failed to launch/i.test(data.toString())) crashpad = true;
+    });
+    function stop(reason) {
+        if (stopped) return;
+        stopped = new Error('Chrome остановлен ('+reason+')'+(crashpad?' — Crashpad не запустился':''));
+        for (const request of pending.values()) request.reject(stopped);
+        pending.clear();
+    }
+    proc.on('error',e=>stop(e.code));
+    proc.once('close',(code,signal)=>stop(signal || code));
+    for (const stream of [out,inp]) stream.on('error',e=>stop(e.code));
     inp.on('data', (d) => {
         buf += d.toString('utf8');
         let i;
@@ -47,6 +60,7 @@ function launch({ proxy = null, windowSize = '1280,800' } = {}) {
         }
     });
     const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+        if (stopped) return reject(stopped);
         const mid = ++id;
         pending.set(mid, { resolve, reject });
         out.write(`${JSON.stringify({ id: mid, method, params, ...(sessionId ? { sessionId } : {}) })}\0`);
@@ -77,7 +91,19 @@ function launch({ proxy = null, windowSize = '1280,800' } = {}) {
         await mouse(session, 'mouseReleased', x, y, { button: 'left', clickCount: 1 });
     };
 
-    const loadExtension = async (dir) => (await send('Extensions.loadUnpacked', { path: dir })).id;
+    const loadExtension = async (dir) => {
+        let timer;
+        try {
+            const limit = new Promise((_,reject)=>{
+                timer = setTimeout(()=>reject(new Error('Chrome не загрузил расширение за 30 секунд')),30000);
+            });
+            return (await Promise.race([send('Extensions.loadUnpacked',{path:dir}),limit])).id;
+        } catch (err) {
+            await close();
+            if (crashpad && !err.message.includes('Crashpad')) throw new Error('Crashpad не запустился. '+err.message);
+            throw err;
+        } finally { clearTimeout(timer); }
+    };
     const serviceWorker = async (extId) => {
         for (let i = 0; i < 20; i++) {
             const sw = (await targets('service_worker')).find(t => t.url.includes(extId));

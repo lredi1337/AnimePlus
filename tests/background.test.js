@@ -25,7 +25,10 @@ function loadBackground({ routes = {}, store = {}, failStorage = false } = {}) {
     });
     const seen = { fetched: [], created: [], removed: [], windows: [], options: 0 };
     const listeners = {};
-    const event = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
+    const event = (name) => ({ addListener: (fn) => {
+        if (['startup','installed','storage'].includes(name)) (listeners[name] ||= []).push(fn);
+        else listeners[name] = fn;
+    } });
     const fetchMock = async (url, options = {}) => {
         seen.fetched.push({ url: String(url), options });
         for (const [pattern, reply] of Object.entries(routes)) {
@@ -40,8 +43,11 @@ function loadBackground({ routes = {}, store = {}, failStorage = false } = {}) {
         console: { log() {}, warn() {}, error() {} },
         URL, URLSearchParams, AbortController, AbortSignal, Response, setTimeout, clearTimeout, fetch: fetchMock,
         chrome: {
+            scripting: {getRegisteredContentScripts: async () => []},
             storage: { local: area(local), session: area(session), onChanged: event('storage') },
-            alarms: { create: async () => {}, get: async () => null, onAlarm: event('alarm') },
+            alarms: { create: async () => {}, get: async () => null, onAlarm: {addListener(fn) {
+                (listeners.alarms ||= []).push(fn);
+            }} },
             tabs: {
                 create: async ({ url }) => { seen.created.push(url); return { id: 77 }; },
                 remove: async (id) => { seen.removed.push(id); },
@@ -301,4 +307,135 @@ test('шаблон страницы AnimeGO отбирает настоящую 
         'animego.me/anime': '<a href="/anime/top-250"></a><a href="/anime/foo-123"></a>'
     } });
     assert.equal((await send({ action: 'get_native_page_template', origin: 'https://animego.me' })).response.html, detail);
+});
+
+test('Voice watch: explicit subscription, deduplication, ready badge and removal',async()=>{
+    const {context,send,local,seen,listeners}=loadBackground({routes:{
+        '/api/search?':{response:[{anime_url:'series',remote_ids:{shikimori_id:21}}]},
+        '/api/anime/series':{response:{remote_ids:{shikimori_id:21},videos:[{number:4,data:{dubbing:'Studio'}}]}}
+    }});
+    const badges=[];
+    context.chrome.action={setBadgeText:async({text})=>badges.push(text)};
+    const args={action:'voice_watch',entry:{id:21,ep:4,at:Date.now()-10000,name:'Series'},voice:'Studio'};
+    assert.equal((await send(args)).response.success,false);
+    assert.equal((await send(args,EXT_PAGE)).response.success,true);
+    await send(args,EXT_PAGE);
+    assert.equal(local.ag_voice_watches_v1.length,1);
+    assert.equal(seen.fetched.length,0);
+    const poll = () => Promise.all(listeners.alarms.map(fn=>fn({name:'ag_voice_watch'})));
+    await poll();
+    assert.equal(badges.at(-1),'1');
+    assert.match(local.ag_voice_watches_v1[0].url,/item\/series$/);
+    await poll();
+    assert.equal(seen.fetched.length,2);
+    await send({action:'voice_watch',remove:local.ag_voice_watches_v1[0].key},EXT_PAGE);
+    assert.equal(badges.at(-1),'');
+    assert.equal(local.ag_voice_watches_v1.length,0);
+});
+
+test('Update from 16.6.5 and restart retain progress, settings, local lists and pending sync',async()=>{
+    const ts=Date.now();
+    const prior={
+        ag_shared_progress:{'42#3':{position:129,ts},'42#2':{position:0,ts}},
+        ag_settings:{autoNext:false,sites_enabled:{jutsu:false},voice_priority_list:['Studio']},
+        ag_watch_history:[{id:42,russian:'Тайтл',url:'https://animego.me/anime/x',timestamp:ts}],
+        shiki_sync_queue:{'5:42':{owner:5,shikimoriId:42,episode:3,at:ts}}
+    };
+    const extension=loadBackground({store:structuredClone(prior)});
+    const run=async (bg,name)=>{
+        await Promise.all(bg.listeners[name].map(fn=>fn({reason:'update',previousVersion:'16.6.5'})));
+        await new Promise(resolve=>setImmediate(resolve));
+    };
+    await run(extension,'installed');
+    for(const [key,value] of Object.entries(prior)) assert.deepEqual(plain(extension.local[key]),value);
+    const saved={...prior,ag_library_v1:{42:{id:42,status:'watching',ru:'Тайтл',favorite:true}},
+        ag_moments_v1:[{id:'m',episode:'3',start:24}],ag_voice_watches_v1:[{key:'watch',voice:'Studio',id:42,ep:4,at:ts}]};
+    const restarted=loadBackground({store:structuredClone(saved)});
+    const alarms=[];
+    restarted.context.chrome.alarms.create=async name=>alarms.push(name);
+    await run(restarted,'startup');
+    assert.ok(alarms.includes('ag_voice_watch'));
+    for(const [key,value] of Object.entries(saved)) assert.deepEqual(plain(restarted.local[key]),value);
+});
+
+test('Completed episode is separate from resume and survives missing Shikimori login',async()=>{
+    const {send,local}=loadBackground();
+    await send({action:'save_shared_progress',id:42,items:[{episode:3,position:0}]});
+    assert.equal(local.ag_finished_episodes_v1,undefined);
+    const message={action:'shiki_sync_progress',shikimoriId:42,episode:3,status:'watching',watchedLocally:true};
+    assert.equal((await send(message)).response.reason,'not_logged_in');
+    assert.ok(local.ag_finished_episodes_v1['42#3'].ts);
+    await send({action:'save_shared_progress',id:42,items:[{episode:3,position:121}]});
+    assert.equal(local.ag_shared_progress['42#3'].position,121);
+    assert.deepEqual(Object.keys(local.ag_finished_episodes_v1),['42#3']);
+});
+
+test('History keeps seasons with the same title and merges string and numeric IDs',async()=>{
+    const {send,local}=loadBackground();
+    for(const id of [11,12,'11']) await send({action:'add_watch_history',item:{id,russian:'Один тайтл',url:'https://animego.me/anime/'+id}});
+    assert.deepEqual(plain(local.ag_watch_history.map(t=>Number(t.id))),[11,12]);
+});
+
+test('Home: подробности и кадры без загрузки франшизы до раскрытия',async()=>{
+    const {send,seen}=loadBackground({routes:{
+        '/api/animes/48895/screenshots':[{original:'/original.jpg',preview:'/preview.jpg'}],
+        '/api/animes/48895':{id:48895,russian:'Повелитель IV',duration:24,episodes:13,episodes_aired:13,
+            description:'[i]История[/i]',image:{original:'/poster.jpg'},studios:[{name:'Madhouse'}]}
+    }});
+    const {response}=await send({action:'get_anime_card',id:48895,deferFranchise:true},EXT_PAGE);
+    assert.equal(response.anime.description,'История');
+    assert.equal(response.anime.duration,24);
+    assert.equal(response.anime.studio,'Madhouse');
+    assert.match(response.anime.screenshots[0].full,/original.jpg$/);
+    assert.equal(seen.fetched.some(url=>String(url).includes('/franchise')),false);
+});
+
+test('История: тайтл без ID не дублируется на другом сайте и при смене адреса серии',async()=>{
+    const add=async(...items)=>{
+        const {send,local}=loadBackground();
+        for(const item of items) await send({action:'add_watch_history',item:{russian:'Фрирен',...item}});
+        return plain(local.ag_watch_history.map(t=>[t.id,t.url]));
+    };
+    const a='https://animego.me/anime/a', b='https://jut-su.net/b';
+    assert.deepEqual(await add({id:1,url:a},{id:null,url:b}),[[null,b]]);
+    assert.deepEqual(await add({id:null,url:b},{id:1,url:a}),[[1,a]]);
+    assert.deepEqual(await add({id:null,url:a+'?episode=1'},{id:null,url:a+'?episode=2'}),[[null,a+'?episode=2']]);
+    // На той же странице ID уже был известен: временный сбой поиска его не стирает
+    assert.deepEqual(await add({id:1,url:a},{id:null,url:a}),[[1,a]]);
+    // Разные ID остаются разными сезонами
+    assert.deepEqual(await add({id:1,url:a},{id:2,url:b}),[[2,b],[1,a]]);
+});
+
+test('Клип открывает коллекцию для нужного кадра, видео не пишется в storage',async()=>{
+    const {context,send,seen,session,local} = loadBackground();
+    const sender = {...fromTab(),frameId:9};
+    sender.tab.url = sender.url+'?temporary=1';
+    context.chrome.tabs.sendMessage = async()=>({title:'Тест',episode:'7',siteId:'animego'});
+    const token = '5c4951c7-6766-4932-adf7-2ed2f87fd220';
+    const result = await send({action:'collect_clip',token,episode:'7'},sender);
+    assert.equal(result.response.success,true);
+    assert.ok(seen.created[0].endsWith('/moments/index.html#'+token));
+    const record = session['clip:'+token];
+    assert.equal(record.source,sender.url);
+    assert.equal(record.frame,9);
+    assert.equal(record.episode,'7');
+    assert.equal(local.ag_moments_v1,undefined);
+    assert.equal((await send({action:'collect_clip',token,episode:'7',editor:true},sender)).response.success,true);
+    assert.ok(seen.created[1].endsWith('/moments/editor.html#'+token));
+    assert.equal(session['clip:'+token].pageUrl,undefined);
+    assert.equal(session['clip:'+token].source,sender.url);
+    assert.equal((await send({action:'collect_clip',token:'bad'},sender)).response.success,false);
+});
+
+test('Шкала клипов получает тайтл с верхней страницы, а не из сообщения плеера',async()=>{
+    const {context,send}=loadBackground();
+    const sender={...fromTab(),frameId:9};
+    sender.tab.url=sender.url;
+    context.chrome.tabs.sendMessage=async()=>({title:'Серия',episode:'7',siteId:'animego'});
+    context.MomentStore.ranges=async identity=>{
+        assert.deepEqual(plain(identity),{title:'Серия',episode:'7',site:'animego',season:'2'});
+        return [{start:5,end:10}];
+    };
+    const result=await send({action:'clip_ranges',title:'Подмена',episode:'7',season:'2'},sender);
+    assert.deepEqual(plain(result.response),[{start:5,end:10}]);
 });

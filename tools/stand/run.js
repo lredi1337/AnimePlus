@@ -142,6 +142,7 @@ async function smoke(opts) {
         r.check('вкладка входа открылась', (await b.targets('page')).some(t => /shikimori\.io/.test(t.url)));
 
         // «Рандом»: настоящее нажатие в окне расширения открывает свою вкладку, в ней карточка и кнопки сайтов, где тайтл нашёлся
+        await b.ev(popup.session, "document.querySelector('[data-page=\"1\"]').click()");
         const randomBtn = await b.ev(popup.session, "(() => { const r = document.getElementById('btnRandom').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
         if (opts.out) {
             fs.mkdirSync(opts.out, { recursive: true });
@@ -818,6 +819,7 @@ async function dock(opts) {
         // Окно расширения: Топ в новой вкладке с выбором сайта, выбор запоминается
         const popup = await b.openPage(`chrome-extension://${extId}/popup/popup.html`);
         await wait(2500);
+        await b.ev(popup.session, "document.querySelector('[data-page=\"1\"]').click()");
         const btn = await b.ev(popup.session, "(() => { const r = document.getElementById('btnTop').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
         await b.clickAt(popup.session, btn);
         await wait(4000);
@@ -1386,6 +1388,7 @@ async function pick(opts) {
     try {
         const popup = await b.openPage(`chrome-extension://${extId}/popup/popup.html`);
         await wait(2500);
+        await b.ev(popup.session, "document.querySelector('[data-page=\"1\"]').click()");
         await click(popup.session, '#btnPick');
         const page = await findTab(url => url.endsWith('/pick/pick.html'));
         r.check('значок подбора открыл вкладку', !!page);
@@ -1665,10 +1668,13 @@ async function look(opts) {
         r.check('расписание загрузилось', (await b.ev(schedule.session, "document.querySelectorAll('.sch__card').length")) > 10);
         const pages = {
             popup,
+            home: await b.openPage(`chrome-extension://${extId}/home/home.html`),
             schedule,
             random: await b.openPage(`chrome-extension://${extId}/random/random.html`),
             top: await b.openPage(`chrome-extension://${extId}/top/top.html?pick=1`),
             pick: await b.openPage(`chrome-extension://${extId}/pick/pick.html`),
+            clips: await b.openPage(`chrome-extension://${extId}/moments/index.html`),
+            'clip-editor': await b.openPage(`chrome-extension://${extId}/moments/editor.html`),
             settings
         };
         await wait(6000);
@@ -1685,6 +1691,22 @@ async function look(opts) {
                     const good = layout && s.look === style && s.theme === theme && s.scheme === theme && (name === 'popup' || s.styled || s.body === hexToRgb(s.bg) || s.body.startsWith('rgba(0, 0, 0, 0)'));
                     r.check(`${style} ${theme}: ${name}`, good && !s.wide, good && !s.wide ? undefined : s);
                     await shot(page, `${style}-${theme}-${name}.jpg`);
+                    // Украшение стиля не должно лежать поверх кнопок: в центре каждой — она сама
+                    if (['popup', 'home', 'schedule', 'settings', 'clips'].includes(name)) {
+                        const covered = await b.ev(page.session, `(() => {
+                            const out = [];
+                            for (const el of document.querySelectorAll('a[href], button, select')) {
+                                if (el.disabled || !el.checkVisibility({ checkVisibilityCSS: true }) || el.closest('.tour')) continue;
+                                el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                                const r = el.getBoundingClientRect();
+                                const at = r.width > 2 && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                                if (at && !el.contains(at) && !at.closest('.tour')) out.push((el.id || el.className || el.textContent.trim()) + ' <- ' + at.tagName + '.' + at.className);
+                            }
+                            window.scrollTo(0, 0);
+                            return out.slice(0, 8);
+                        })()`);
+                        r.check(`${style} ${theme}: ${name} — ничто не перекрывает кнопки`, !covered.length, covered.length ? covered : undefined);
+                    }
                 }
             }
         }
@@ -1932,7 +1954,95 @@ async function double(opts) {
     return r.failed;
 }
 
-const SCENARIOS = { smoke, dock, synthetic, kodik, episodes, quality, perf, accuracy, follow, skins, resume, keys, pick, look, franchise, double };
+/**
+ * «Перейти к моменту» из «Моих клипов»: новая вкладка сама открывает нужную серию, разворачивает плеер и идёт с нужной секунды.
+ * --sites animego,dle,yummy, --url заменяет адрес тайтла, --count номер серии (по умолчанию 2)
+ */
+async function moment(opts) {
+    const r = reporter();
+    const { b, extId, worker } = await startBrowser(opts);
+    const START = 600;
+    const episode = String(opts.count || 2);
+    const VIDEO = "[...document.querySelectorAll('video')].sort((a, c) => (c.duration || 0) - (a.duration || 0))[0]";
+    const STATE = `(() => { const v = ${VIDEO}; const h = document.getElementById('ag-shell'); return { w: innerWidth, h: innerHeight, shell: !!h, sub: h && h.shadowRoot.querySelector('.sub').textContent, video: v ? { t: Math.round(v.currentTime), d: Math.round(v.duration || 0), paused: v.paused, muted: v.muted, rs: v.readyState } : null }; })()`;
+    const PAGE = "(() => ({ hidden: document.hidden, cover: [...document.body.children].some(x => /Открываем серию/.test(x.textContent) && x.style.position === 'fixed'), note: [...document.body.children].some(x => /^Откройте серию/.test(x.textContent)), pfs: !!document.querySelector('.ag-pfs-active'), w: innerWidth, h: innerHeight }))()";
+    try {
+        for (const id of (opts.sitesGiven ? opts.sites : Object.keys(DOUBLE_TITLES))) {
+            const url = opts.url || DOUBLE_TITLES[id];
+            const local = reporter(`${id} `);
+            const lib = await b.openPage(`chrome-extension://${extId}/moments/index.html`);
+            await wait(1500);
+            if (process.env.STAND_PLAYER) await b.ev(lib.session, `(async () => { await AgSites.ready; const id = AgSites.byUrl('${url}').id; await chrome.storage.local.set({ ag_player_choice: { [id]: ${JSON.stringify(process.env.STAND_PLAYER)} } }); })()`);
+            await b.send('Target.activateTarget', { targetId: lib.targetId });
+            await wait(1500);
+            await b.ev(lib.session, `(async () => {
+                await AgSites.ready;
+                const m = { version: 1, id: crypto.randomUUID(), title: 'Проверка ${id}', episode: '${episode}', start: ${START}, end: ${START + 30}, bytes: 4, created: Date.now(),
+                    site: AgSites.byUrl('${url}').id, source: '${url}', season: ${JSON.stringify(process.env.STAND_SEASON || '')}, voice: ${JSON.stringify(process.env.STAND_VOICE || '')} };
+                await MomentStore.config({ mode: 'local' });
+                await MomentStore.save({ mode: 'local' }, m, new Blob(['test']));
+                location.reload();
+            })()`);
+            await wait(2500);
+            const point = (selector) => b.ev(lib.session, `(() => { const e = document.querySelector('${selector}'); if (!e) return null; const q = e.getBoundingClientRect(); return q.width ? { x: q.left + q.width / 2, y: q.top + q.height / 2 } : null; })()`);
+            const tile = await point('.tile .play');
+            if (tile) await b.clickAt(lib.session, tile);
+            await wait(800);
+            const jump = await point('#jump');
+            local.check('кнопка перехода видна', !!jump);
+            if (!jump) { r.failed.push(...local.failed); continue; }
+            const known = new Set((await b.targets('page')).map(t => t.targetId));
+            const at = Date.now();
+            const sec = () => Math.round((Date.now() - at) / 100) / 10;
+            await b.clickAt(lib.session, jump);
+            let page = null;
+            let good = null;
+            let fullAt = null;
+            for (let i = 0; i < 80 && !good; i++) {
+                await wait(700);
+                if (!page) {
+                    const t = (await b.targets('page')).find(x => !known.has(x.targetId));
+                    if (!t) continue;
+                    page = { targetId: t.targetId, session: await b.attach(t.targetId) };
+                }
+                const top = await b.ev(page.session, PAGE).catch(() => null);
+                if (top && top.pfs && fullAt === null) fullAt = sec();
+                const frames = [];
+                for (const t of (await b.targets('iframe')).filter(x => /kodik|thealloha|aksor|cdnvideohub|ceramet|aniboom|vost/.test(x.url))) {
+                    try {
+                        const st = await b.ev(await b.attach(t.targetId), STATE);
+                        if (st.shell || st.video) frames.push({ host: new URL(t.url).hostname, ...st });
+                    } catch (e) { /* кадр уже заменён */ }
+                }
+                if (process.env.STAND_DEBUG) local.info(`${sec()} с`, { top, frames });
+                good = top && !top.cover && top.pfs && frames.find(f => f.w && f.video && !f.video.paused && f.video.t >= START - 2 && f.video.t < START + 60);
+                if (top && !top.hidden && !top.cover && !top.pfs && i > 6) break;
+            }
+            local.check('плеер развёрнут, серия идёт с момента', !!good, { sec: sec(), fullAt, good });
+            if (good) local.check('открыта нужная серия', new RegExp(`Серия ${episode}(\\D|$)`).test(good.sub || ''), good.sub);
+            if (good) {
+                await wait(3000);
+                const size = await b.ev(page.session, "(() => { const f = [...document.querySelectorAll('.ag-pfs-active iframe')].find(x => x.offsetWidth); const q = f && f.getBoundingClientRect(); return { w: q && Math.round(q.width), h: q && Math.round(q.height), page: [innerWidth, innerHeight] }; })()");
+                local.check('плеер занимает всё окно', size.w >= size.page[0] - 2 && size.h >= size.page[1] - 2, size);
+            }
+            if (opts.out && page) {
+                fs.mkdirSync(opts.out, { recursive: true });
+                const shot = await b.send('Page.captureScreenshot', { format: 'png' }, page.session);
+                fs.writeFileSync(path.join(opts.out, `moment-${id}.png`), Buffer.from(shot.data, 'base64'));
+            }
+            r.failed.push(...local.failed);
+            if (page) await b.closePage(page);
+            await b.closePage(lib);
+        }
+        const diag = await b.ev(worker, "chrome.storage.local.get(['ag_diag_log']).then(x => (x.ag_diag_log || []).map(e => `${e.where} ${e.host} x${e.count} ${e.detail}`))");
+        r.info('журнал сведений', diag);
+    } finally {
+        await b.close();
+    }
+    return r.failed;
+}
+
+const SCENARIOS = { smoke, dock, synthetic, kodik, episodes, quality, perf, accuracy, follow, skins, resume, keys, pick, look, franchise, double, moment };
 const LIMIT_MS = 25 * 60 * 1000;
 
 (async () => {

@@ -18,6 +18,9 @@
     <script src="../modules/shared/ui-kit.js"></script>
     <script src="../modules/shared/guide.js"></script>
     <script src="../modules/shared/guide-fox.js"></script>
+    <link rel="stylesheet" href="navigation.css">
+    <link rel="stylesheet" href="../modules/shared/clip-beta.css">
+    <link rel="stylesheet" href="../modules/looks/popup.css">
 </head>
 
 <body>
@@ -25,14 +28,15 @@
 
         <!-- Header -->
         <div class="header">
-            <div class="brand">
+            <a class="brand home-link" href="../home/home.html" target="_blank" rel="noopener" aria-label="Открыть Anime+ Home">
                 <img src="../icons/icon48.png" alt="">
                 <div class="logo" id="popup-brand">Anime<span>+</span></div>
-            </div>
+                <small>↗</small>
+            </a>
 
             <button type="button" class="sites-toggle" id="sitesToggle" aria-expanded="false" aria-controls="sitesPanel">
-                <span class="status-dot-row" id="status-box"><span class="dot" id="status-dot"></span><span class="visually-hidden" id="status-text"></span></span>
-                <span class="site-current-name" id="siteCurrentName">Выбрать сайт</span>
+                <span data-ap-icon="tv" id="sitesIcon"></span><span class="status-dot-row" id="status-box"><span class="dot" id="status-dot"></span><span class="visually-hidden" id="status-text"></span></span>
+                <span class="site-current-name" id="siteCurrentName">Сайты</span>
                 <span class="sites-chevron" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 3.5 3 3 3-3"/></svg></span>
             </button>
             <button type="button" class="icon-btn" id="btnSettings" title="Настройки" aria-label="Настройки"><span class="ap-inline-icon" data-ap-icon="gear" data-ap-size="17"></span></button>
@@ -41,13 +45,14 @@
             </button>
         </div>
 
-        <div id="extBody">
+
 
             <!-- Сайты плитками: открываются кнопкой в шапке. Нажатие на плитку открывает сайт -->
             <section class="sites" id="sitesPanel" hidden>
-                <div class="sites-hint">Нажмите на сайт, чтобы открыть его. Переключатель выключает Anime+ на сайте</div>
+                <div class="mini-head"><strong id="sitesHeading">Открыть сайт</strong><button id="manageSites" aria-pressed="false">Управление</button><button id="closeSites" aria-label="Закрыть сайты" data-ap-icon="close"></button></div>
                 <ul class="sites-grid" id="sitesList"></ul>
             </section>
+        <div id="extBody">
             <!-- Сайт переехал на адрес, которого нет в списке: зритель разрешает его одним нажатием -->
             <div class="mirror" id="mirrorCard" hidden>
                 <span class="site-badge" id="mirrorBadge"></span>
@@ -89,20 +94,76 @@
                 <ul class="quest-list" id="questList"></ul>
             </div>
 
-            <!-- Продолжить просмотр -->
+
+<section class="vpage" id="page0" aria-label="Главная">
+<form class="vsearch" action="../home/home.html" target="_blank" rel="noopener"><span data-ap-icon="search" data-ap-size="19"></span><input name="q" type="search" placeholder="Найти аниме" aria-label="Найти аниме" maxlength="120" required><button aria-label="Найти в Anime+ Home">↗</button></form>
+<div id="liveCard" class="continue" hidden>
+<div class="continue-body"><div class="continue-label">Сейчас смотрите</div><div class="continue-title" id="liveTitle"></div><div class="continue-meta" id="liveMeta"></div></div>
+<button class="continue-play" id="makeClip" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Создать клип<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small></button>
+<a id="liveSave" class="save33" target="_blank" rel="noopener" title="Выбрать сезон и добавить в библиотеку" aria-label="Выбрать сезон и добавить в библиотеку"></a>
+<small id="liveTime"></small><div class="progress"><i id="liveProgress"></i></div></div>
+<!-- Продолжить просмотр -->
             <div class="continue" id="continueCard" hidden>
                 <img class="continue-bg" id="continueBg" alt="">
                 <img class="continue-poster" id="continuePoster" alt="">
                 <div class="continue-body">
-                    <div class="continue-label">Продолжить</div>
+                    <div class="continue-label">Продолжить просмотр</div>
                     <div class="continue-title" id="continueTitle"></div>
                     <div class="continue-meta" id="continueMeta"></div>
                     <div class="progress" id="continueProgress"><i id="continueBar"></i></div>
                 </div>
-                <button class="continue-play" id="continuePlay" aria-label="Продолжить просмотр"></button>
+                <a id="historySave" class="save33" target="_blank" rel="noopener" title="В библиотеку" aria-label="В библиотеку"></a><button class="continue-play" id="continuePlay" aria-label="Продолжить просмотр"></button>
             </div>
 
-            <!-- Shikimori Profile -->
+
+<button id="welcome17"><strong>Что посмотреть?</strong><span>Выбрать аниме →</span><i id="fox17"></i></button>
+<section id="shortcuts"><div class="mini-head"><strong>Быстрые действия</strong><button id="editQuick" aria-label="Настроить быстрые действия" data-ap-icon="sliders"></button></div><div id="quickRow"></div></section>
+<dialog id="quickDialog" aria-label="Быстрые действия"><div class="mini-head"><strong>Быстрые действия</strong><button aria-label="Закрыть" id="cancelQuick" data-ap-icon="close"></button></div><p id="quickHint"></p><div id="quickOptions"></div><button id="saveQuick">Сохранить</button></dialog>
+<div id="episodeTools" hidden><h3>В этой серии</h3><button id="goOpening"><span data-ap-icon="music"></span>Опенинг и эндинг</button><button id="goVoice"><span data-ap-icon="mic"></span><span id="voiceLabel">Озвучка</span></button><button id="showRecent">История просмотра</button></div>
+<div id="recent17"></div>
+<section id="voices17" class="local-shelf" hidden><strong>Озвучки</strong><div id="voiceRows17"></div></section>
+</section>
+<section class="vpage" id="page1" aria-label="Обзор" hidden>
+<h2>Обзор</h2>
+<div class="vfeatures"><button id="btnPick">Подбор по вкусу<span data-ap-icon="compass"></span><i id="pickFox"></i></button><button id="btnRandom">Случайное<span data-ap-icon="dice" data-ap-size="19"></span></button>
+<button id="btnSchedule">Расписание<span data-ap-icon="calendar" data-ap-size="19"></span></button><button id="btnTop">Топ аниме<span data-ap-icon="trophy" data-ap-size="19"></span></button>
+<button id="btnClips" class="moments-link" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно."><small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small>Мои клипы<span data-ap-icon="clips" data-ap-size="19"></span></button>
+<button id="btnMusic" aria-expanded="false" aria-controls="panelMusic">Музыка из серии<span data-ap-icon="music" data-ap-size="19"></span></button>
+</div>
+<div class="bottom-panel" id="panelMusic">
+                <div id="anime-info-header" class="anime-info-header" style="display: none;">
+                    <strong>Аниме:</strong> <span id="detected-anime-title">-</span><br>
+                    <strong>Серия:</strong> <span id="detected-anime-episode">-</span>
+                </div>
+                <div class="loading-text" id="music-loading">Откройте страницу аниме…</div>
+                <div id="music-content" style="display: none;">
+                    <div class="track-list" id="op-list"></div>
+                    <div class="track-list" id="ed-list"></div>
+                </div>
+            </div>
+
+
+<details id="help17">
+    <summary><span class="support-fox" id="supportFox"></span>Помощь и отзывы</summary>
+    <div>
+        <button type="button" id="btn-support">Написать нам</button>
+        <button type="button" id="btnRate" title="Оценить Anime+ в Chrome Web Store">Оценить Anime+</button>
+    </div>
+</details>
+
+
+
+<p id="message17" role="status"></p>
+</section>
+<section class="vpage" id="page2" aria-label="Библиотека" hidden>
+<div class="toast toast-center" id="trackerToast"></div>
+<div class="library-heading"><h2>Библиотека</h2>
+<button type="button" id="btn-shiki" title="Открыть Shikimori">Shikimori <span aria-hidden="true">↗</span></button></div>
+<div class="library-links">
+<a class="device-link" href="../home/home.html#library" target="_blank" rel="noopener">На устройстве<span id="count17"></span><span aria-hidden="true">↗</span></a>
+<a id="currentLibrary17" target="_blank" rel="noopener" hidden></a>
+<details><summary>Недавно изменённые</summary><div id="local17"></div></details></div>
+<!-- Shikimori Profile -->
             <div class="profile" id="shiki-auth-box">
                 <!-- Logged out view -->
                 <div id="shiki-logged-out">
@@ -163,36 +224,15 @@
             </div>
             <div class="toast" id="playToast"></div>
 
-            <!-- Bottom Accordion Tabs -->
-            <div class="bottom-tabs">
-                <button class="bottom-tab" id="btnMusic" data-tip="Музыка" aria-label="Музыка: опенинги и эндинги"><span class="ap-inline-icon" data-ap-icon="music" data-ap-size="18"></span></button>
-                <button class="bottom-tab" id="btnSchedule" data-tip="Расписание" aria-label="Расписание онгоингов"><span class="ap-inline-icon" data-ap-icon="calendar" data-ap-size="18"></span></button>
-                <button class="bottom-tab" id="btnTop" data-tip="Топ" aria-label="Топ Shikimori"><span class="ap-inline-icon" data-ap-icon="trophy" data-ap-size="18"></span></button>
-                <button class="bottom-tab" id="btnRandom" data-tip="Случайное аниме" aria-label="Случайное аниме"><span class="ap-inline-icon" data-ap-icon="dice" data-ap-size="18"></span></button>
-                <button class="bottom-tab" id="btnPick" data-tip="Подобрать аниме" aria-label="Подобрать аниме вопросами"><span class="ap-inline-icon" data-ap-icon="compass" data-ap-size="18"></span></button>
-            </div>
-            <div class="bottom-panel" id="panelMusic">
-                <div id="anime-info-header" class="anime-info-header" style="display: none;">
-                    <strong>Аниме:</strong> <span id="detected-anime-title">-</span><br>
-                    <strong>Серия:</strong> <span id="detected-anime-episode">-</span>
-                </div>
-                <div class="loading-text" id="music-loading">Откройте страницу аниме…</div>
-                <div id="music-content" style="display: none;">
-                    <div class="track-list" id="op-list"></div>
-                    <div class="track-list" id="ed-list"></div>
-                </div>
-            </div>
 
-            <button type="button" class="support-row" id="btn-support"><span class="support-fox" id="supportFox"></span><span>Что-то не работает? <b>Напишите нам</b></span></button>
+</section>
 
-            <div class="footer">
-                <button class="tracker-link rate-link" id="btnRate" title="Оценить Anime+ в Chrome Web Store">★ Оценить</button>
-                <button class="tracker-link" id="btn-shiki" title="Открыть Shikimori">Shikimori</button>
-            </div>
-            <div class="toast toast-center" id="trackerToast"></div>
-
-        </div>
-        <div id="extOffNote" class="ext-off-note" style="display:none;">Расширение выключено</div>
+<nav class="bottom-tabs vnav" aria-label="Разделы"><button data-page="0" aria-controls="page0" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>Главная</button>
+<button data-page="1" aria-controls="page1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z"/></svg>Обзор</button>
+<button data-page="2" aria-controls="page2" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v16H3zM10 4h3v16h-3zM16 5l3-1 3 15-3 1z"/></svg>Библиотека</button>
+</nav>
+</div>
+<div id="extOffNote" class="ext-off-note" style="display:none;">Расширение выключено</div>
 
         <!-- Custom In-Popup Confirmation Modal -->
         <div class="modal-overlay" id="customModalOverlay" style="display: none;">
@@ -224,7 +264,9 @@
         </div>
     </div>
 
+    <script src="../modules/shared/library.js"></script>
     <script src="popup.js"></script>
+    <script src="navigation.js"></script>
     <script src="guide-tour.js"></script>
 </body>
 

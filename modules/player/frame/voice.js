@@ -10,6 +10,22 @@
     const VOICE_ITEMS = '.serial-translations-box .dropdown-content .item, .serial-translations .dropdown-content .item, .translation-select .dropdown-content .item, [class*="translation"] .dropdown-content .item';
     const CHECK_GAP_MS = 300;
 
+    // Озвучка клипа, к моменту которого идёт переход. Kodik при смене озвучки перезагружает кадр, и автовыбор вернул бы свою:
+    // кадры меняли бы озвучку по кругу. Поэтому она хранится в сессии кадра и недолго. Выбор зрителя для тайтла не меняется
+    const CLIP_KEY = 'ag_clip_voice';
+    const CLIP_KEEP_MS = 120000;
+    const keepForClip = (voice) => {
+        try { sessionStorage.setItem(CLIP_KEY, JSON.stringify({ voice, until: Date.now() + CLIP_KEEP_MS })); } catch (e) {}
+    };
+    const clipVoice = () => {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(CLIP_KEY) || 'null');
+            return saved && saved.until > Date.now() ? saved.voice : null;
+        } catch (e) {
+            return null;
+        }
+    };
+
     const clean = (s) => (s || '').toLowerCase().replace(/[^a-z0-9а-яё]/gi, '').trim();
     const similar = (a, b) => {
         const x = clean(a);
@@ -50,7 +66,7 @@
                 const item = e.target.closest('.dropdown-content .item');
                 if (item && item.closest(VOICE_BOX)) remember(item.textContent);
             }, true);
-            chosen = (await voiceChoice.get(titleKey())) || (await voiceChoice.askPage());
+            chosen = clipVoice() || (await voiceChoice.get(titleKey())) || (await voiceChoice.askPage());
         }
 
         const pick = (list, text) => (chosen && voiceChoice ? voiceChoice.pick(list, chosen, text) : null);
@@ -126,5 +142,5 @@
         return { select, remember };
     }
 
-    root.AgFrameVoice = { start };
+    root.AgFrameVoice = { start, keepForClip };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

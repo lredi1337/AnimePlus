@@ -184,7 +184,7 @@
         const version = view.getUint8(8);
         const timescale = view.getUint32(16);
         const wide = version === 0 ? 0 : 8;
-        const firstOffset = version === 0 ? view.getUint32(24) : view.getUint32(32) * 2 ** 32 + view.getUint32(36);
+        const firstOffset = version === 0 ? view.getUint32(24) : view.getUint32(28) * 2 ** 32 + view.getUint32(32);
         const count = view.getUint16(30 + wide);
         const segments = [];
         let at = 0;

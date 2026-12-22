@@ -696,6 +696,67 @@ const SHIKI_LIST_LIMIT = 300;
 // Больше за один запрос /api/animes не отдаёт
 const SHIKI_ANIMES_PAGE = 50;
 
+// Home запрашивает по одной странице, чтобы длинный импорт не зависел от
+// времени жизни одного сообщения service worker и размера локального кэша.
+const importId = value => /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value));
+
+async function importRows(path,owner) {
+    const res = await shikiFetch(SHIKI_API_BASE + path, {}, false, owner);
+    if (!res.ok) return {success:false,http:res.status};
+    const rows = await res.json().catch(() => null);
+    return Array.isArray(rows) ? rows : {success:false,reason:'format'};
+}
+
+async function shikiImportPage({owner, status, importPage, withTitles}) {
+    if (!importId(owner) || !Number.isSafeInteger(importPage) || importPage < 1 ||
+        !['watching','planned','completed','on_hold','dropped'].includes(status)) return {success:false,reason:'params'};
+    const limit = withTitles ? SHIKI_ANIMES_PAGE : SHIKI_LIST_LIMIT;
+    const path = withTitles ? `/api/users/${owner}/anime_rates?status=${status}` :
+        `/api/v2/user_rates?user_id=${owner}&target_type=Anime&status=${status}`;
+    const rows = await importRows(path + `&limit=${limit}&page=${importPage}`,owner);
+    if (!Array.isArray(rows)) return rows;
+    if (rows.some(r => !importId(r?.anime?.id ?? r?.target_id) || (r.status && r.status !== status))) {
+        return {success:false,reason:'format'};
+    }
+    const items = rows.map(r => ({
+        animeId:Number(r.anime?.id ?? r.target_id),name:r.anime?.name,russian:r.anime?.russian,kind:r.anime?.kind,
+        year:Number(String(r.anime?.aired_on || '').slice(0,4)) || null,
+        poster:absoluteShikiUrl(r.anime?.image?.original || r.anime?.image?.preview)
+    }));
+    return {success:true,userId:owner,items,more:rows.length >= limit};
+}
+
+async function shikiImportTitles({owner, ids}) {
+    if (!importId(owner) || !Array.isArray(ids) || !ids.length ||
+        ids.length > SHIKI_ANIMES_PAGE || !ids.every(id => Number.isSafeInteger(id) && id > 0)) return {success:false,reason:'params'};
+    const rows = await importRows(`/api/animes?ids=${ids.join(',')}&limit=${ids.length}`,owner);
+    if (!Array.isArray(rows)) return rows;
+    return {success:true,userId:owner,items:rows.filter(a => ids.includes(Number(a?.id))).map(a => ({
+        animeId:Number(a.id),russian:a.russian,name:a.name,kind:a.kind,year:Number(String(a.aired_on || '').slice(0,4)) || null,
+        poster:absoluteShikiUrl(a.image?.original || a.image?.preview)
+    }))};
+}
+
+async function libraryFormats({ids}) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > SHIKI_ANIMES_PAGE ||
+        !ids.every(id => Number.isSafeInteger(id) && id > 0)) return {success:false};
+    const rows = await fetchShikimoriApi(`/api/animes?ids=${ids.join(',')}&limit=${ids.length}`);
+    if (!Array.isArray(rows)) return {success:false};
+    return {success:true,items:rows.filter(a => ids.includes(Number(a?.id)) && typeof a.kind === 'string')
+        .map(a => ({id:Number(a.id),kind:a.kind}))};
+}
+
+async function homeSearch({query}) {
+    if (typeof query !== 'string' || query.length > 120 || query.trim().length < 2) return {success:false};
+    const rows = await fetchShikimoriApi('/api/animes?search=' + encodeURIComponent(query) + '&limit=50&censored=true');
+    if (!Array.isArray(rows)) return {success:false};
+    return {success:true,items:rows.filter(a => Number.isSafeInteger(a?.id) && (a.russian || a.name) &&
+        !['music','pv','cm'].includes(a.kind)).map(a => ({
+        id:a.id,ru:a.russian || a.name,en:a.name || '',year:a.aired_on?.slice(0,4),
+        eps:a.episodes,kind:a.kind,score:a.score,poster:absoluteShikiUrl(a.image?.original || a.image?.preview)
+    }))};
+}
+
 async function watchingRates(userId, status) {
     const rates = [];
     const seen = new Set();
@@ -721,7 +782,8 @@ async function getShikiWatchingList(targetStatus = 'watching') {
         return { success: false, reason: 'not_logged_in', items: [] };
     }
     const userId = tokens.shiki_user.id;
-    const cleanStatus = (targetStatus === 'rewatching') ? 'rewatching' : 'watching';
+    const cleanStatus = ['watching','rewatching','planned','completed','on_hold','dropped'].includes(targetStatus)
+        ? targetStatus : 'watching';
     const cacheKey = `shiki_list_cache_${userId}_${cleanStatus}`;
 
     let cachedItems = null;
@@ -1075,11 +1137,17 @@ async function appendWatchHistory(item) {
         let history = Array.isArray(data.ag_watch_history) ? data.ag_watch_history : [];
 
         const title = item.russian || item.name;
-        // На разных сайтах название одного тайтла пишут по-разному: ID надёжнее
-        history = history.filter(h => (h.russian || h.name) !== title && !(item.id && h.id === item.id));
+        const samePage = (h) => !!item.url && h.url === item.url;
+        history = history.filter(Boolean);
+        // ID не определился сейчас, но на этой же странице уже был известен: не теряем его
+        const id = item.id || history.find(h => h.id && samePage(h))?.id || null;
+        // ID различает сезоны с одинаковым названием. Если его нет хотя бы у одной записи, тайтл узнаём по странице или названию
+        history = history.filter(h => (id && h.id
+            ? String(id) !== String(h.id)
+            : !samePage(h) && (h.russian || h.name) !== title));
 
         history.unshift({
-            id: item.id || null,
+            id,
             russian: item.russian || item.name,
             name: item.name || '',
             poster: item.poster || '',

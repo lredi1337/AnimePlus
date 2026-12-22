@@ -1,0 +1,18 @@
+.clip-beta {
+    display:inline-block;
+    vertical-align:middle;
+    flex:none;
+    margin-inline-start:5px;
+    padding:2px 5px;
+    border-radius:5px;
+    color:#291c04;
+    background:#ffcf69;
+    font:750 10px/1.2 system-ui,sans-serif;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+    white-space:nowrap;
+    text-shadow:none;
+}
+html:is([data-look="magazine"],[data-look="manga"]) .clip-beta {border-radius:0}
+html[data-look="arcade"] .clip-beta {background:#77ffdf;border-radius:2px}
+html[data-look="bento"] .clip-beta {background:#ddd5ff;color:#30235e;border-radius:12px}

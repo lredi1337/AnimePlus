@@ -177,9 +177,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .rnd__shot-more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font-size: var(--ap-fs-xl); font-weight: 700; }
 
 .rnd__viewer { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 40px 72px; background: rgba(4, 6, 10, .92); }
-.rnd__viewer-img { width: min(100%, calc((100vh - 80px) * 16 / 9)); max-height: 100%; object-fit: contain; border-radius: var(--ap-radius); box-shadow: var(--ap-shadow); transition: filter .2s ease; }
-/* Пока грузится полный кадр, растянутое превью чуть размыто */
-.rnd__viewer-img.is-preview { filter: blur(1.5px); }
+.rnd__viewer-img { width: min(100%, calc((100vh - 80px) * 16 / 9)); aspect-ratio: 16 / 9; max-height: 100%; object-fit: contain; border-radius: var(--ap-radius); box-shadow: var(--ap-shadow); transition: filter .2s ease; }
+/* Пока грузится полный кадр, растянутое превью размыто; место под кадр сразу полного размера */
+.rnd__viewer-img.is-preview { filter: blur(10px); background: rgba(255, 255, 255, .05); }
 .rnd__viewer-nav, .rnd__viewer-close { position: absolute; display: grid; place-items: center; padding: 0; border: var(--ap-bw, 1px) solid var(--ap-line); background: rgba(255, 255, 255, .08); color: #fff; }
 .rnd__viewer-nav { top: 50%; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; font-size: 30px; line-height: 1; }
 .rnd__viewer-nav.is-prev { left: 14px; }

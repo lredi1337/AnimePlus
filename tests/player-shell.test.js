@@ -51,12 +51,21 @@ function mount(extra = {}) {
     const dom = new JSDOM(PLAYER, { url: 'https://kodikplayer.com/serial/1/a/720p', runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
     w.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } } };
+    if(extra.popup)w.chrome.runtime={getURL:p=>'chrome-extension://test/'+p,onMessage:{
+        addListener:fn=>{w.popupListener=fn;},removeListener:()=>{w.popupListener=null;}
+    }};
+    if(extra.clipRanges)w.chrome.storage.onChanged={
+        addListener:fn=>{w.clipUpdate=fn;},removeListener:()=>{w.clipUpdate=null;}
+    };
     w.eval(read('modules/player/adapters.js'));
     w.eval(read('modules/player/shell-view.js'));
     w.eval(read('modules/player/shell.js'));
+    if (extra.testClock) w.setInterval = (fn,ms)=>{ if (ms === 400) w.syncPlayback = fn; return 1; };
     const calls = [];
     const shell = w.AgPlayerShell.create({
+        stalled: time=>calls.push(['stalled',time]),
         getSettings: () => ({ voice_priority_list: ['AniDUB'], ...extra }),
+        clipContext: extra.clipContext,clipRanges:extra.clipRanges,
         patchSettings: async () => {},
         getTimings: () => ({ op: { start: 60, end: 150 }, ed: { start: 0, end: 0 } }),
         nav: (dir) => calls.push(['nav', dir]),
@@ -66,6 +75,33 @@ function mount(extra = {}) {
     const sh = w.document.getElementById('ag-shell').shadowRoot;
     return { w, shell, sh, calls };
 }
+
+test('Буферизация: пропускает паузу и перемотку, через 20 секунд один запрос',t=>{
+    const {w,shell,calls} = mount({autoRecover:true,testClock:true});
+    t.after(()=>{shell.destroy();w.close();});
+    const v = w.document.querySelector('video');
+    let now = 0;
+    w.performance.now = ()=>now;
+    Object.defineProperties(v,{
+        paused:{value:true,writable:true},readyState:{value:2,writable:true},
+        duration:{value:1400},seeking:{value:false,writable:true}
+    });
+    v.currentTime = 101;
+    function advance(seconds) {
+        for (let i=0;i<seconds;i++) { now += 1000; w.syncPlayback(); }
+    }
+    advance(30);
+    v.paused=false;
+    v.seeking=true;
+    advance(30);
+    v.seeking=false;
+    advance(15);
+    v.currentTime = 102;
+    advance(20);
+    assert.equal(calls.length,0);
+    advance(35);
+    assert.deepEqual(calls,[['stalled',102]]);
+});
 
 test('оболочка подключается, скрывает родной интерфейс и показывает название, сезон, серию и озвучку', () => {
     const { w, sh, shell } = mount();
@@ -195,6 +231,64 @@ test('плеер на одну серию: панели берут списки 
     assert.ok(sh.querySelectorAll('.panel .ep')[1].classList.contains('seen'));
     shell.destroy();
     void picked;
+});
+
+test('Клипы остаются поверх прогресса, подсказка учитывает опенинг и смену серии',async t=>{
+    let episode='2',pending;
+    const {w,sh,shell}=mount({testClock:true,clipContext:()=>({episode}),
+        clipRanges:async c=>c.episode==='2'?[{start:90,end:120},{start:300,end:330}]:
+            c.episode==='3'?new Promise(resolve=>{pending=resolve;}):[]});
+    t.after(()=>{shell.destroy();w.close();});
+    const v=w.document.querySelector('video');
+    Object.defineProperties(v,{duration:{value:1000},readyState:{value:2}});
+    v.currentTime=500;
+    const tick=async()=>{w.syncPlayback();await new Promise(r=>setImmediate(r));};
+    await tick();
+    await tick();
+    assert.equal(sh.querySelectorAll('.clip-zone').length,2);
+    assert.equal(sh.querySelector('.clip-zone').style.left,'9%');
+    assert.ok(sh.querySelector('.done + .clip-zones'));
+    const rail=sh.querySelector('.track');
+    rail.getBoundingClientRect=()=>({left:0,width:1000});
+    const hover=x=>{
+        rail.dispatchEvent(new w.MouseEvent('pointermove',{clientX:x}));
+        return sh.querySelector('.tip .name').textContent;
+    };
+    assert.equal(hover(301),'Клип');
+    assert.match(sh.querySelector('.tip .time').textContent,/5:01/);
+    assert.equal(hover(110),'Клип · Опенинг');
+    assert.equal(hover(130),'Опенинг');
+    assert.equal(hover(360),'');
+    episode='3';await tick();
+    assert.equal(sh.querySelectorAll('.clip-zone').length,0);
+    episode='4';await tick();
+    pending([{start:90,end:120}]);await tick();
+    assert.equal(hover(110),'Опенинг');
+    assert.equal(v.currentTime,500);
+});
+
+test('Создание клипа обновляет шкалу без повторной загрузки серии',async t=>{
+    let list=[],calls=0;
+    const {w,sh,shell}=mount({testClock:true,clipContext:()=>({episode:'1'}),
+        clipRanges:async()=>{calls++;return list;}});
+    t.after(()=>{shell.destroy();w.close();});
+    w.AgClip={open(){}};
+    const v=w.document.querySelector('video');
+    Object.defineProperties(v,{duration:{value:1400},readyState:{value:2}});
+    const tick=async()=>{w.syncPlayback();await new Promise(r=>setImmediate(r));};
+    await tick();
+    sh.querySelector('[data-act="settings"]').click();
+    assert.ok(sh.textContent.includes('Создать клип'));
+    assert.ok(!sh.textContent.includes('Сохранить метку'));
+    await tick();
+    assert.equal(calls,1);
+    list=[{start:200,end:215}];
+    w.clipUpdate({ag_clips_revision:{}},'local');
+    await tick();
+    assert.equal(sh.querySelectorAll('.clip-zone').length,1);
+    assert.equal(calls,2);
+    shell.destroy();
+    assert.equal(w.clipUpdate,null);
 });
 
 test('ручной пропуск: перемотка на 89 секунд', () => {
@@ -393,4 +487,31 @@ test('своя тема в плеере: части по атрибутам, ц�
     assert.equal(root.style.getPropertyValue('--rail-done'), '');
     assert.equal(root.dataset.bar, undefined);
     shell.destroy();
+});
+
+test('Только попап и выбранный плеер могут запустить один редактор',t=>{
+    const {w,shell}=mount({popup:true,testClock:true});
+    t.after(()=>w.close());
+    let opened=0;
+    w.AgClip={open:v=>{opened++;return {video:v,src:v.currentSrc,cancel(){}};}};
+    const v=w.document.querySelector('video');
+    Object.defineProperties(v,{duration:{value:1400},readyState:{value:4},paused:{value:false}});
+    v.currentTime=114;
+    v.getClientRects=()=>[{}];
+    w.syncPlayback();
+    const send=(cmd,key,url='chrome-extension://test/popup/popup.html')=>{
+        let result;
+        w.popupListener({type:'AG_POPUP_PLAYER',cmd,key},{url},r=>{result=r;});
+        return result;
+    };
+    assert.equal(send('info',null,'https://example.org/'),undefined);
+    const info=send('info');
+    assert.equal(info.time,114);
+    send('clip','wrong');
+    assert.equal(opened,0);
+    send('clip',info.key);
+    send('clip',info.key);
+    assert.equal(opened,1);
+    shell.destroy();
+    assert.equal(w.popupListener,null);
 });
