@@ -1,6 +1,6 @@
 {
   "name": "anime-plus",
-  "version": "17.1.0",
+  "version": "17.1.1",
   "private": true,
   "description": "Anime+ — браузерное расширение для аниме-сайтов (Manifest V3)",
   "scripts": {

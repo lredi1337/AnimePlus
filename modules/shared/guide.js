@@ -20,7 +20,7 @@
     const TASK_IDS = TASKS.map(t => t.id);
 
     // Номер экскурсии по окну. Поднимаем, когда окно заметно меняется: прошедшим старую лиса покажет только новое
-    const TOUR = 17;
+    const TOUR = 18;
 
     // Просьба об оценке не зависит от Shikimori (аккаунт есть не у всех), от значка и клипов (их задания появились позже)
     const RATING_TASKS = TASK_IDS.filter(id => !['shiki', 'dock', 'clip'].includes(id));
@@ -32,7 +32,7 @@
     const normalize = (raw) => {
         const state = raw && typeof raw === 'object' ? raw : {};
         const tasks = state.tasks && typeof state.tasks === 'object' ? state.tasks : {};
-        return { tourDone: state.tourDone === true, tour: Number(state.tour) || 0, questHidden: state.questHidden === true, tipsDone: state.tipsDone === true, switchTipDone: state.switchTipDone === true, clipTipDone: state.clipTipDone === true, dockTipDone: state.dockTipDone === true, rated: state.rated === true, firstSeen: Number(state.firstSeen) || 0, rateLaterUntil: Number(state.rateLaterUntil) || 0, rateLaterCount: Number(state.rateLaterCount) || 0, tasks };
+        return { tourDone: state.tourDone === true, tour: Number(state.tour) || 0, questHidden: state.questHidden === true, tipsDone: state.tipsDone === true, switchTipDone: state.switchTipDone === true, clipsTipDone: state.clipsTipDone === true, dockTipDone: state.dockTipDone === true, rated: state.rated === true, firstSeen: Number(state.firstSeen) || 0, rateLaterUntil: Number(state.rateLaterUntil) || 0, rateLaterCount: Number(state.rateLaterCount) || 0, tasks };
     };
 
     const progress = (state) => {

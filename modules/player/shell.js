@@ -1282,6 +1282,8 @@
                 const pair = tip.demo();
                 if (pair) box.querySelector('.body').prepend(options.guide.demo(pair[0], pair[1], formatTime(video ? video.currentTime : 0)));
             }
+            // Единственной подсказке счётчик ни к чему
+            if (live.length === 1) box.querySelector('.row span').textContent = '';
             box.querySelector('.skip').hidden = isLast;
             box.querySelector('.skip').addEventListener('click', closeGuide);
             box.querySelector('.go').addEventListener('click', () => (isLast ? closeGuide() : showGuideTip(live[index + 1], tips)));
@@ -1298,7 +1300,7 @@
             if (await options.guide.tipsSeen()) {
                 // Подсказки уже видели до появления бесшовной смены или клипов: показываем только то, чего в них не было
                 const seen = async (check) => !options.guide[check] || await options.guide[check]();
-                list = [...(await seen('switchTipSeen') ? [] : SWITCH_TIPS), ...(await seen('clipTipSeen') || !root.AgClip ? [] : [GEAR_TIP, ...CLIP_TIPS])];
+                list = [...(await seen('switchTipSeen') ? [] : SWITCH_TIPS), ...(await seen('clipTipSeen') || !root.AgClip ? [] : CLIP_TIPS)];
                 if (!list.length) return;
                 await new Promise(r => setTimeout(r, SITE_LISTS_WAIT_MS));
             }

@@ -1013,9 +1013,9 @@
                 mark: globalThis.AgGuide.mark,
                 fox: globalThis.AgGuideFox.svg,
                 tipsSeen: async () => (await globalThis.AgGuide.read()).tipsDone,
-                tipsDone: () => globalThis.AgGuide.patch({ tipsDone: true, switchTipDone: true, clipTipDone: true }).catch(() => {}),
+                tipsDone: () => globalThis.AgGuide.patch({ tipsDone: true, switchTipDone: true, clipsTipDone: true }).catch(() => {}),
                 switchTipSeen: async () => (await globalThis.AgGuide.read()).switchTipDone,
-                clipTipSeen: async () => (await globalThis.AgGuide.read()).clipTipDone,
+                clipTipSeen: async () => (await globalThis.AgGuide.read()).clipsTipDone,
                 demo: globalThis.AgGuide.switchDemo
             } : null,
             stalled: time => toTop({ type:'AG_STALL', episode:getLocalEpisodeData()?.current, time }),

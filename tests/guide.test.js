@@ -281,7 +281,7 @@ async function openTour(state) {
     const walk = async () => {
         const steps = [];
         while (!$('tour').hidden && steps.length < 20) {
-            steps.push([$('tourTitle').textContent, tabs.find(t => t.getAttribute('aria-pressed') === 'true').dataset.page, $('tourNext').textContent]);
+            steps.push([$('tourTitle').textContent, tabs.find(t => t.getAttribute('aria-pressed') === 'true').dataset.page, $('tourNext').textContent, $('tourText').textContent]);
             $('tourNext').click();
             await flush();
         }
@@ -302,7 +302,10 @@ test('экскурсия сама открывает разделы, а в ко�
     assert.equal($('questCard').hidden, false);
     assert.equal($('questToggle').getAttribute('aria-expanded'), 'true');
     assert.equal(scrolled.at(-1), 'questCard', 'задания не остаются выше видимой части окна');
-    assert.equal(store.ag_guide.tour, 17);
+    assert.equal(store.ag_guide.tour, 18);
+    assert.equal(pageOf('Дневник просмотра'), '0');
+    // Что расписание перестало терять тайтлы, новичку рассказывать незачем
+    assert.ok(!steps.some(s => s[0] === 'Расписание'));
     w.close();
 });
 
@@ -320,6 +323,29 @@ test('прошедшим прежнюю экскурсию лиса показы
     again.w.close();
 });
 
+test('прошедшим экскурсию 17.0.0 лиса показывает только появившееся после неё', async () => {
+    const old = await openTour({ tourDone: true, tour: 17 });
+    const steps = await old.walk();
+    assert.deepEqual(steps.map(s => s[0]), ['Anime+ обновился', 'Дневник просмотра', 'Расписание', 'Мои клипы', 'Всё под ваш вкус', 'Вот и всё новое']);
+    const text = (title) => steps.find(s => s[0] === title)[3];
+    assert.match(text('Расписание'), /до начала нового сезона/);
+    assert.match(text('Мои клипы'), /кадр.*ссылк/i);
+    assert.match(text('Всё под ваш вкус'), /окошком.*копи/i);
+    assert.match(text('Вот и всё новое'), /таймер сна/);
+    assert.equal(old.store.ag_guide.tour, 18);
+    old.w.close();
+});
+
+test('подсказку о кнопке «Клипы» видят и те, кому лиса показывала прежнюю «Создать клип»', () => {
+    const { AgGuide } = loadGuide({});
+    const state = AgGuide.normalize({ tipsDone: true, clipTipDone: true });
+    assert.equal(state.clipsTipDone, false);
+    assert.equal(AgGuide.normalize({ clipsTipDone: true }).clipsTipDone, true);
+    const player = read('content-player.js');
+    assert.match(player, /clipTipSeen: async \(\) => \(await globalThis\.AgGuide\.read\(\)\)\.clipsTipDone/);
+    assert.match(player, /tipsDone: \(\) => globalThis\.AgGuide\.patch\(\{[^}]*clipsTipDone: true/);
+});
+
 test('о клипах лиса рассказывает новичку в конце, а прежним зрителям отдельно', async () => {
     const fresh = await mountShell(false, { clip: true });
     const texts = [];
@@ -335,7 +361,9 @@ test('о клипах лиса рассказывает новичку в кон
     const old = await mountShell(true, { clip: true, clipSeen: false });
     await new Promise(r => setTimeout(r, 4100));
     assert.equal(old.sh.querySelector('.guide').hidden, false);
-    assert.match(old.sh.querySelector('.guide .row span').textContent, /1 из 2/);
+    // Одна подсказка про кнопку: без шестерёнки и без счётчика «1 из 1»
+    assert.match(old.sh.querySelector('.guide p').textContent, /«Клип».*«Кадр»/);
+    assert.equal(old.sh.querySelector('.guide .row span').textContent, '');
     old.shell.destroy();
     const seen = await mountShell(true, { clip: true, clipSeen: true });
     await new Promise(r => setTimeout(r, 4100));
