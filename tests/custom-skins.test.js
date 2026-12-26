@@ -4,6 +4,11 @@ const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const view = require('../modules/player/shell-view.js');
 
+test('Тема, сохранённая до кнопки «Клипы», сохраняет свой порядок: новая кнопка встаёт перед настройками', () => {
+    const old = ['full', 'settings', 'players', 'voices', 'episodes', 'vol', 'gap', 'clock', 'skip'];
+    assert.deepEqual([...view.cleanValues({ order: old }).order], ['full', 'clips', 'settings', 'players', 'voices', 'episodes', 'vol', 'gap', 'clock', 'skip']);
+});
+
 test('проверка значений: битое и чужое заменяется значением по умолчанию, числа в пределах', () => {
     const v = view.cleanValues({
         accent: 'red; background:url(x)', text: '#ABCDEF', bar: 'sideways', radius: -5, rail: 99, barAlpha: 3,
@@ -46,7 +51,7 @@ test('цвета панелей, размытие, форма, шрифт и п�
     assert.equal(v['--big-bg'], 'transparent');
     assert.match(v['--font'], /Consolas/);
     assert.equal(v['--ord-full'], '0');
-    assert.equal(v['--ord-skip'], '8');
+    assert.equal(v['--ord-skip'], '9');
 });
 
 test('размытие за кнопками центра только у кружков: прозрачные кнопки не размывают видео квадратом', () => {

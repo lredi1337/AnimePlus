@@ -336,25 +336,23 @@ async function quality(opts) {
             const local = reporter(`${site}: `);
             const { page, frame, started } = await startCvh(b, CVH_TITLES[site], local);
             if (started) {
-                const rows = `[...${SHELL}.querySelectorAll('.panel .row')].map(x => ({ t: x.textContent.trim(), on: x.classList.contains('on') })).filter(x => /^(Авто|\\d+p)$/.test(x.t))`;
                 const open = `${CVH}.querySelectorAll('[data-testid="settings-menu"], .sub-menu').length`;
                 await wait(3000);
-                // Строки считаются на каждом кадре: мигание не спрячется между опросами
-                await b.ev(frame, `(() => { window.__rows = []; const tick = () => { if (${SHELL}.querySelector('.panel.on')) window.__rows.push(${rows}.length); requestAnimationFrame(tick); }; tick(); })()`);
+                // Качество в настройках — строка меню со значением, список открывается по ней
+                const chosen = `(${SHELL}.querySelector('.panel [data-screen="quality"] .meta') || {}).textContent || null`;
                 await pressShell(b, frame, '[data-act="settings"]');
                 await wait(1000);
-                const least = await b.ev(frame, 'Math.min(...window.__rows)');
-                local.check('список есть в момент открытия', least > 1, least);
+                local.check('качество видно сразу при открытии', !!(await b.ev(frame, chosen)), await b.ev(frame, chosen));
                 local.check('родное меню закрыто', (await b.ev(frame, open)) === 0);
-                await b.ev(frame, 'window.__rows.length = 0');
+                await pressShell(b, frame, '.panel [data-screen="quality"]');
+                await wait(500);
                 const at = await b.ev(frame, `(() => { const x = [...${SHELL}.querySelectorAll('.panel .row')].find(e => e.textContent.trim() === '480p'); if (!x) return null; x.scrollIntoView({ block: 'center' }); const q = x.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
                 if (!at) {
                     local.check('есть пункт 480p', false);
                 } else {
                     await b.clickAt(frame, at);
                     await wait(3000);
-                    local.check('список не мигнул после выбора', (await b.ev(frame, 'Math.min(...window.__rows)')) === least);
-                    local.check('галочка на 480p', JSON.stringify(await b.ev(frame, `${rows}.filter(x => x.on).map(x => x.t)`)) === '["480p"]');
+                    local.check('меню вернулось и показывает 480p', (await b.ev(frame, chosen)) === '480p', await b.ev(frame, chosen));
                     await b.ev(frame, `${CVH}.querySelector('[data-testid="settings-btn"]').click()`);
                     await wait(700);
                     const label = await b.ev(frame, `(${CVH}.querySelector('[data-testid="quality-settings"]') || { getAttribute() { return null; } }).getAttribute('aria-label')`);

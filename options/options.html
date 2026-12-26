@@ -17,6 +17,8 @@
     <link rel="stylesheet" href="../modules/looks/pages.css">
     <script src="../modules/shared/look.js"></script>
     <script src="../config.js"></script>
+    <script src="../modules/shared/diary.js"></script>
+    <script src="../modules/shared/backup.js"></script>
     <script src="../modules/player/shell-view.js"></script>
     <script src="../modules/shared/ui-kit.js"></script>
     <script src="../modules/shared/guide.js"></script>
@@ -47,6 +49,7 @@
                 <a class="nav-item" href="#voice" data-pane="voice">Озвучка</a>
                 <a class="nav-item" href="#keys" data-pane="keys">Клавиши</a>
                 <a class="nav-item" href="#random" data-pane="random">Случайное аниме</a>
+                <a class="nav-item" href="#backup" data-pane="backup">Копия данных</a>
                 <a class="nav-item" href="#help" data-pane="help">Помощь</a>
             </div>
             <a class="help-link" id="helpBanner" href="#support">
@@ -75,14 +78,22 @@
                     <div id="watchRows"></div>
                 </section>
                 <section class="card clip-guide" id="clipGuide" tabindex="-1">
-                    <h2>Мои клипы<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов могут работать нестабильно.">Бета</small></h2>
-                    <p>Бета-версия. Создание и сохранение клипов могут работать нестабильно. В плеере Anime+ откройте настройки и выберите «Создать клип». В новой вкладке перетащите границы, проверьте фрагмент в повторе и сохраните его или скачайте MP4.</p>
+                    <h2>Мои клипы<small class="clip-beta" title="Бета-версия. Создание и сохранение клипов и кадров могут работать нестабильно.">Бета</small></h2>
+                    <p>Бета-версия. Создание и сохранение клипов и кадров могут работать нестабильно. В плеере Anime+ нажмите кнопку «Клипы» и выберите «Клип» или «Кадр». Для клипа в новой вкладке перетащите границы, проверьте фрагмент в повторе и сохраните его или скачайте MP4. Кадр сохраняется сразу, картинкой.</p>
                     <small>Клипы работают во всех плеерах: Kodik, Aksor, CVH, AniBoom, Parlorate, AnimeVost и Alloha. Alloha отдаёт только уже загруженную часть серии: сначала посмотрите сцену, потом вырезайте. Сохранённые клипы выделены золотым на шкале серии.</small>
                 </section>
             </div>
             <div class="pane" data-pane="player">
                 <section class="card skin-card" aria-labelledby="skin-title">
                     <h2 id="skin-title">Вид плеера</h2>
+                    <div class="win-pick">
+                        <div class="list-head"><b>Окна плеера</b><small>«Серии», «Озвучка», «Плеер», «Клипы» и настройки</small></div>
+                        <div class="look-themes" id="winChoice" role="radiogroup" aria-label="Окна плеера">
+                            <button type="button" class="look-theme" role="radio" data-windows="side">Панелью сбоку</button>
+                            <button type="button" class="look-theme" role="radio" data-windows="popup">Окошком у кнопки</button>
+                        </div>
+                    </div>
+                    <div class="list-head"><b>Тема плеера</b></div>
                     <div class="skins" id="skinList" role="radiogroup" aria-labelledby="skin-title"></div>
                     <div class="actions skin-create"><button type="button" class="btn ghost" id="skinCreate">+ Своя тема</button><small class="hint" id="skinLimit" hidden>Своих тем уже 12: удалите одну, чтобы создать новую.</small></div>
 
@@ -126,9 +137,10 @@
                                 <label class="ed-row"><span>Большая кнопка</span><select id="edBig"><option value="light">Белая</option><option value="accent">Цвета акцента</option><option value="ring">Прозрачная с кольцом</option><option value="glass">Стеклянная</option></select></label>
                             </fieldset>
 
-                            <fieldset class="ed-group" data-tab="Боковые">
-                                <legend>Боковые панели</legend>
+                            <fieldset class="ed-group" data-tab="Окна">
+                                <legend>Окна плеера</legend>
                                 <label class="ed-row"><span>Вид<small>«Серии», «Озвучка», «Плеер», настройки</small></span><select id="edPanel"><option value="flush">Вплотную к краю</option><option value="floating">Парящие</option></select></label>
+                                <small class="ed-warn" id="edPanelWarn" hidden>Сейчас окна открываются окошком у кнопки, и «Вид» меняет только скругление. Цвет и плотность действуют как обычно.</small>
                                 <label class="ed-row"><span>Цвет</span><input type="color" id="edPanelColor"></label>
                                 <label class="ed-row"><span>Плотность<small id="edPanelAlphaNote"></small></span><input type="range" id="edPanelAlpha" min="30" max="100" step="1"></label>
                             </fieldset>
@@ -206,6 +218,26 @@
                     </label>
                     <div class="list-head"><b>Типы</b></div>
                     <div class="chips" id="randomKinds"></div>
+                </section>
+            </div>
+
+            <div class="pane" data-pane="backup">
+                <section class="card" aria-labelledby="backup-title">
+                    <h2 id="backup-title">Копия данных</h2>
+                    <p class="hint">Для переезда на другой компьютер: библиотека, история, дневник, отметки серий и настройки в одном файле. Вход в Shikimori и клипы в файл не попадают.</p>
+                    <div class="actions">
+                        <button type="button" class="btn" id="backupSave">Сохранить в файл</button>
+                        <button type="button" class="btn ghost" id="backupPick">Загрузить из файла</button>
+                        <input type="file" id="backupFile" accept="application/json,.json" hidden>
+                    </div>
+                    <div id="backupAsk" hidden>
+                        <p class="hint" id="backupInfo"></p>
+                        <div class="actions">
+                            <button type="button" class="btn" id="backupApply">Загрузить</button>
+                            <button type="button" class="btn ghost" id="backupCancel">Отмена</button>
+                        </div>
+                    </div>
+                    <p class="hint" id="backupStatus" role="status"></p>
                 </section>
             </div>
 

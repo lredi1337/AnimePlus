@@ -4,6 +4,10 @@
     const $ = id=>document.getElementById(id);
     const time = n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
     const label = m=>m.title+' · серия '+m.episode;
+    const isShot = m=>m.kind==='shot';
+    const span = m=>isShot(m)?time(m.start):time(m.start)+' – '+time(m.end);
+    const fileName = m=>(typeof m.caption==='string' && m.caption.trim() || m.title+' - '+m.episode+' - '+time(m.start))
+        .replace(/[\\/:*?"<>|]/g,'-')+(isShot(m)?'.png':'.mp4');
     const local = 'Внутри Anime+';
     const video = document.querySelector('video');
     let config = {}, rows = [], pending, saving = false, generation = 0, fileUrl, opening = 0;
@@ -54,12 +58,29 @@
         }
     };
 
+    // «Поделиться» копирует ссылку на страницу серии с моментом после # (modules/shared/moment-link.js)
+    async function share({m}, say) {
+        if (!m.source) return say('У этой записи нет адреса страницы: поделиться ссылкой нельзя.');
+        const link = globalThis.AgMomentLink.make(m);
+        try {
+            await navigator.clipboard.writeText(link);
+            say('Ссылка скопирована. У кого стоит Anime+, по ней откроется этот момент.');
+        } catch { window.prompt('Скопируйте ссылку на момент',link); }
+    }
+    let noteTimer;
+    const toast = text=>{
+        $('note').textContent = text;
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(()=>{ $('note').textContent = ''; },7000);
+    };
+
     function release() {
         current=null;
         opening++;
         video.pause();
         video.removeAttribute('src');
         video.load();
+        $('picture').removeAttribute('src');
         if (fileUrl) URL.revokeObjectURL(fileUrl);
         fileUrl = null;
         $('download').removeAttribute('href');
@@ -74,18 +95,30 @@
             const blob = file ? await file.getFile() : await store.get('media',m.id);
             if (seq!==opening) return;
             if (blob.size!==m.bytes) throw new Error();
-            fileUrl = URL.createObjectURL(blob);
-            $('download').href = video.src = fileUrl;
-            $('download').download = (typeof m.caption==='string' && m.caption.trim() || m.title+' - '+m.episode+' - '+time(m.start)).replace(/[\\/:*?"<>|]/g,'-')+'.mp4';
+            const shot = isShot(m);
+            fileUrl = URL.createObjectURL(shot ? new Blob([blob],{type:'image/png'}) : blob);
+            $('download').href = fileUrl;
+            $('download').download = fileName(m);
+            $('download').textContent = shot ? 'Скачать PNG' : 'Скачать MP4';
+            (shot ? $('picture') : video).src = fileUrl;
+            video.hidden = shot;
+            $('picture').hidden = $('copy').hidden = !shot;
+            $('copy').onclick = async()=>{
+                try {
+                    await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([blob],{type:'image/png'})})]);
+                    $('jumpStatus').textContent = 'Картинка скопирована.';
+                } catch { $('jumpStatus').textContent = 'Браузер не дал скопировать. Скачайте PNG.'; }
+            };
+            $('share').onclick = ()=>share(row,text=>{ $('jumpStatus').textContent = text; });
             $('name').textContent = caption(m);
-            $('sub').textContent = [label(m),m.season,m.voice,time(m.start)+' – '+time(m.end)].filter(Boolean).join('　·　');
+            $('sub').textContent = [label(m),m.season,m.voice,span(m)].filter(Boolean).join('　·　');
             current=m;
             $('jump').hidden=!m.source;
             $('jump').disabled=false;
             $('jumpStatus').textContent='';
             $('player').showModal();
-            video.play().catch(()=>{});
-        } catch { error('Клип недоступен. Проверьте папку и разрешение.'); }
+            if (!shot) video.play().catch(()=>{});
+        } catch { error('Файл недоступен. Проверьте папку и разрешение.'); }
     }
     const caption = m=>typeof m.caption==='string' && m.caption || m.note || m.title;
     const length = m=>Math.max(0,(m.end||0)-m.start);
@@ -118,6 +151,23 @@
         const row = target.clipRow;
         const blob = row.file ? await row.file.getFile() : await store.get('media',row.m.id);
         if (!target.isConnected || blob?.size!==row.m.bytes) return;
+        // Уменьшенная картинка на карточке: кадр из клипа или сам скриншот
+        const thumb = (source,sw,sh)=>{
+            const canvas = el('canvas','');
+            canvas.width = 560;
+            canvas.height = 315;
+            const scale = Math.max(560/sw,315/sh);
+            canvas.getContext('2d').drawImage(source,(560-sw*scale)/2,(315-sh*scale)/2,sw*scale,sh*scale);
+            const src = canvas.toDataURL('image/webp',0.78);
+            cache.set(row,src);
+            target.src = src;
+        };
+        if (isShot(row.m)) {
+            const picture = await createImageBitmap(blob);
+            thumb(picture,picture.width,picture.height);
+            picture.close();
+            return;
+        }
         const v = document.createElement('video');
         v.muted = true;
         v.playsInline = true;
@@ -130,15 +180,7 @@
                 v.onseeked = ()=>{clearTimeout(timer);resolve();};
                 v.src = url;
             });
-            const canvas = el('canvas','');
-            canvas.width = 560;
-            canvas.height = 315;
-            const scale = Math.max(560/v.videoWidth,315/v.videoHeight);
-            const w = v.videoWidth*scale, h = v.videoHeight*scale;
-            canvas.getContext('2d').drawImage(v,(560-w)/2,(315-h)/2,w,h);
-            const src = canvas.toDataURL('image/webp',0.78);
-            cache.set(row,src);
-            target.src = src;
+            thumb(v,v.videoWidth,v.videoHeight);
         } finally {
             v.removeAttribute('src');
             v.load();
@@ -173,10 +215,12 @@
         const m=row.m;
         const title=caption(m);
         const prefix=title===m.title||title===m.title+' · '+m.episode?'':title+' · ';
-        $('deleteName').textContent=prefix+label(m)+' · '+time(m.start)+' – '+time(m.end);
+        $('deleteTitle').textContent=isShot(m)?'Удалить скриншот?':'Удалить клип?';
+        $('confirmDelete').textContent=isShot(m)?'Удалить скриншот':'Удалить клип';
+        $('deleteName').textContent=prefix+label(m)+' · '+span(m);
         $('deleteText').textContent=row.dir?
-            'Из папки «'+row.dir.name+'» будут безвозвратно удалены clip.mp4 и moment.json. Другие файлы останутся.':
-            'Видео и его данные будут безвозвратно удалены из Anime+. Скачанные отдельно копии останутся.';
+            'Из папки «'+row.dir.name+'» будут безвозвратно удалены '+store.fileOf(m)+' и moment.json. Другие файлы останутся.':
+            (isShot(m)?'Картинка и её данные':'Видео и его данные')+' будут безвозвратно удалены из Anime+. Скачанные отдельно копии останутся.';
         $('deleteError').textContent='';
         $('deleteDialog').showModal();
         $('keep').focus();
@@ -202,14 +246,15 @@
             render();
             error(warning||'');
         }catch{
-            $('deleteError').textContent='Не удалось удалить клип. Проверьте доступ к папке и обновите список.';
+            $('deleteError').textContent='Не удалось удалить. Проверьте доступ к папке и обновите список.';
         }finally{
             removing=$('confirmDelete').disabled=$('keep').disabled=false;
         }
     };
     function tile(row) {
         const {m} = row;
-        const card = el('article','tile');
+        const shot = isShot(m);
+        const card = el('article',shot?'tile shot':'tile');
         // Для раскладок стилей (modules/looks/moments.css): свой оттенок у тайтла и длина клипа относительно минуты
         let hue = 0;
         for (const ch of m.title) hue = (hue*31+ch.codePointAt(0))%360;
@@ -223,7 +268,8 @@
         const src = cache.get(row);
         if (src) img.src = src;
         else { img.clipRow = row; observer.observe(img); }
-        cover.append(el('span','playicon','▶'),el('span','duration',pretty(length(m))));
+        if (!shot) cover.append(el('span','playicon','▶'));
+        cover.append(el('span','duration',shot?'Кадр':pretty(length(m))));
         const fav = el('button','heart',m.favorite?'♥':'♡');
         fav.setAttribute('aria-pressed',String(!!m.favorite));
         fav.setAttribute('aria-label','Избранное · '+caption(m));
@@ -235,21 +281,27 @@
             editing = row;
             $('caption').value = m.caption||'';
             $('original').textContent = label(m);
+            $('editTitle').textContent = shot ? 'Название скриншота' : 'Название клипа';
             $('edit').showModal();
             $('caption').focus();
         };
+        const send = el('button','share');
+        send.title = 'Поделиться';
+        send.setAttribute('aria-label','Поделиться · '+caption(m));
+        send.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v8h14v-8"/></svg>';
+        send.onclick = ()=>share(row,toast);
         const trash=el('button','trash');
-        trash.title='Удалить клип';
-        trash.setAttribute('aria-label','Удалить клип · '+caption(m));
+        trash.title=shot?'Удалить скриншот':'Удалить клип';
+        trash.setAttribute('aria-label',trash.title+' · '+caption(m));
         trash.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
         trash.onclick=()=>askDelete(row);
-        card.append(fav,rename,trash);
+        card.append(fav,send,rename,trash);
         const title = el('b','',caption(m));
         title.title = caption(m);
         const sub = el('small','', (caption(m)!==m.title ? m.title+' · ':'')+'Серия '+(m.episode||'—'));
         sub.title = sub.textContent;
         const detail = el('small','detail');
-        detail.append(el('span','time',time(m.start)+' – '+time(m.end)),el('span','place',row.file?'В папке':local));
+        detail.append(el('span','time',span(m)),el('span','place',row.file?'В папке':local));
         btn.append(cover,title,sub,detail);
         btn.onclick = ()=>open(row);
         card.append(btn);
@@ -268,8 +320,9 @@
         observer.disconnect();
         queue.length = 0;
         grid.replaceChildren();
+        const kinds = {fav:m=>m.favorite, clip:m=>!isShot(m), shot:isShot};
         const list = rows.filter(({m})=>
-            (!filter || m.favorite) &&
+            (!filter || kinds[filter](m)) &&
             (label(m)+' '+caption(m)+' '+(m.note||'')).toLowerCase().includes(q));
         if ($('sort').value==='title') list.sort((a,b)=>caption(a.m).localeCompare(caption(b.m),'ru'));
         if ($('sort').value==='old') list.reverse();
@@ -277,12 +330,20 @@
         for (const row of list) grid.append(tile(row));
         const bytes = list.reduce((n,r)=>n+r.m.bytes,0);
         $('count').textContent = 'Показано '+list.length+' из '+rows.length+'　·　'+(bytes/1048576).toFixed(1)+' МБ';
-        if (!list.length) grid.append(el('p','empty',!rows.length?'Выберите «Создать клип» в плеере, чтобы сохранить первую сцену.':filter==='fav'?'Нажмите на сердечко на карточке клипа.':'Попробуйте другой запрос или фильтр.'));
+        if (!list.length) grid.append(el('p','empty',!rows.length?'Нажмите «Клипы» внизу плеера и выберите «Кадр» или «Клип».':
+            filter==='fav'?'Нажмите на сердечко на карточке.':
+            filter==='shot'&&!q?'Нажмите «Клипы» внизу плеера и выберите «Кадр».':'Попробуйте другой запрос или фильтр.'));
     }
 
     // quiet — без сообщения другим вкладкам: иначе две открытые коллекции обновляли бы друг друга без конца
     async function refresh({quiet = false} = {}) {
         const seq = ++generation;
+        // Скриншоты, снятые без доступа к папке, переезжают в неё, как только доступ есть
+        if (config.dir && config.mode==='folder') {
+            try {
+                if (await config.dir.queryPermission({mode:'readwrite'})==='granted') await store.flush(config);
+            } catch { /* папка недоступна: об этом скажем ниже */ }
+        }
         const list = (await store.localList()).map(m=>({m}));
         let message = '';
         let needsAccess = false;

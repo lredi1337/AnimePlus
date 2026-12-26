@@ -272,6 +272,7 @@ async function shikiFetch(url, options = {}, isRetry = false, owner = null) {
         if (owner != null && (!tokens.shiki_access_token || tokens.shiki_user?.id !== owner)) throw new Error('Shikimori account changed');
     };
     checkOwner();
+    const startToken = tokens.shiki_access_token;
 
     if (tokens.shiki_access_token && tokens.shiki_token_expires_at) {
         const now = Math.floor(Date.now() / 1000);
@@ -307,7 +308,9 @@ async function shikiFetch(url, options = {}, isRetry = false, owner = null) {
         }
     }
 
-    if (res.status === 401) {
+    // Вход сломан, только если обновить токен нечем или Shikimori не принял и новый. Отказ самого обновления
+    // отмечает requestShikiTokenRefresh, а недоступный сервер входа — не повод просить зрителя войти заново
+    if (res.status === 401 && (!tokens.shiki_refresh_token || tokens.shiki_access_token !== startToken)) {
         await chrome.storage.local.set({
             shiki_auth_error: true,
             shiki_auth_error_time: Date.now()
@@ -1049,8 +1052,9 @@ const SHIKI_SYNC_QUEUE_KEY = 'shiki_sync_queue';
 const SHIKI_SYNC_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 let shikiSyncFlushing = null;
 
+// 401 тоже временный отказ: токен истёк, а обновить его сейчас нечем, или нужен новый вход. Серия ждёт в очереди
 function isRetryableStatus(status) {
-    return status === 429 || status >= 500;
+    return status === 401 || status === 429 || status >= 500;
 }
 
 function pruneSyncQueue(queue, now) {
@@ -1116,11 +1120,14 @@ async function sendQueuedShikiSync() {
     const queue = await updateStorageObject(SHIKI_SYNC_QUEUE_KEY, current => { pruneSyncQueue(current, Date.now()); });
     const owner = (await getShikiTokens()).shiki_user?.id;
     if (!owner) return;
+    // Вход отклонён: до нового входа отправлять нечем
+    const { shiki_auth_error: broken } = await chrome.storage.local.get(['shiki_auth_error']);
+    if (broken) return;
     // Старые записи без владельца истекут сами. Назначать их текущему аккаунту нельзя.
     const entries = Object.values(queue).filter(e => e.owner === owner).sort((a, b) => a.at - b.at);
     for (const entry of entries) {
         const res = await updateShikiUserRate(entry).catch(() => null);
-        if (!res || res.retryable || res.reason === 'not_logged_in' || res.reason === 'account_changed' || res.status === 401) return;
+        if (!res || res.retryable || res.reason === 'not_logged_in' || res.reason === 'account_changed') return;
         await forgetShikiSync(owner, entry.shikimoriId, entry.episode);
     }
 }

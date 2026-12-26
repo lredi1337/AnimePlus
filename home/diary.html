@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Дневник просмотра · Anime+</title>
+<link rel="icon" href="../icons/icon48.png">
+<link rel="stylesheet" href="../modules/shared/tokens.css">
+<link rel="stylesheet" href="../modules/shared/looks.css">
+<link rel="stylesheet" href="../modules/looks/fonts.css">
+<link rel="stylesheet" href="diary.css">
+<link rel="stylesheet" href="../modules/looks/diary.css">
+<script src="../modules/shared/look.js"></script>
+<script defer src="../modules/shared/sites.js"></script>
+<script defer src="../modules/shared/diary.js"></script>
+<script defer src="diary.js"></script>
+</head>
+<body><main>
+<header class="top"><a class="brand" href="home.html"><img src="../icons/icon48.png" alt="">Anime<span>+</span></a><a class="back" href="home.html">← Home</a></header>
+<div class="intro"><h1>Дневник просмотра</h1><p id="summary"></p></div>
+<div id="overview" hidden>
+<dl id="stats">
+<div><dt>За 7 дней</dt><dd id="week"></dd></div>
+<div><dt>За 30 дней</dt><dd id="month"></dd></div>
+<div><dt>Всего серий</dt><dd id="total"></dd></div>
+<div><dt>Дней подряд</dt><dd id="streak"></dd></div>
+</dl>
+<figure id="activity">
+<figcaption>Серии за 30 дней</figcaption>
+<div id="chart" role="img"></div>
+<div class="axis"><span id="from"></span><span>сегодня</span></div>
+</figure>
+</div>
+<div id="days"></div>
+<button type="button" id="more" hidden>Показать ещё</button>
+<p id="empty" hidden>Дневник пока пуст. Серия попадает сюда, когда вы досмотрели её в плеере.</p>
+</main></body>
+</html>

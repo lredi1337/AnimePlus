@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Anime+",
-  "version": "17.0.0",
+  "version": "17.1.0",
   "description": "Все плееры в одной оболочке на AnimeGO, Jut-Su и YummyAnime: смена плеера без перерыва, пропуск опенингов, учёт в Shikimori 🚀",
   "homepage_url": "https://github.com/lredi1337/AnimePlus",
   "minimum_chrome_version": "111",
@@ -126,6 +126,7 @@
         "providers/base.js",
         "providers/animego.js",
         "modules/shared/episode-switch.js",
+        "modules/shared/moment-link.js",
         "features/player-bridge.js",
         "modules/shared/guide.js",
         "modules/shared/guide-fox.js",
@@ -172,6 +173,7 @@
         "providers/yani.js",
         "providers/vost.js",
         "modules/shared/episode-switch.js",
+        "modules/shared/moment-link.js",
         "features/player-bridge.js",
         "modules/shared/guide.js",
         "modules/shared/guide-fox.js",
@@ -307,6 +309,8 @@
         "modules/player/frame/progress.js",
         "modules/player/frame/episodes.js",
         "modules/player/frame/episode-end.js",
+        "modules/player/frame/sleep.js",
+        "modules/player/frame/snapshot.js",
         "modules/player/frame/voice.js",
         "modules/player/frame/takeover.js",
         "content-player.js"

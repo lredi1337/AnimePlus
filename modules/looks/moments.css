@@ -24,7 +24,7 @@ html[data-look="cinema"] .cover { padding: 19px 0; border-radius: 4px; backgroun
 html[data-look="cinema"] .cover::after { inset: 19px 0; }
 html[data-look="cinema"] .tile:hover .cover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
 html[data-look="cinema"] .cover .duration { bottom: 27px; background: none; color: #f5c86a; font: 700 14px Geologica, sans-serif; text-shadow: 0 1px 6px #000; }
-html[data-look="cinema"] .heart { top: 27px; }
+html[data-look="cinema"] :is(.heart, .share) { top: 27px; }
 html[data-look="cinema"] .play :is(b, small) { margin-inline: 2px; padding-right: 48px; }
 html[data-look="cinema"] .play .time { color: var(--ap-warning); }
 html[data-look="cinema"] :is(.pencil, .trash) { right: 0; }
@@ -34,7 +34,7 @@ html[data-look="cinema"] #player p { color: #c3c8d2; }
 html[data-look="cinema"] #player a { color: #f5c86a; }
 html[data-look="cinema"] #player #close { border-color: #ffffff30; border-radius: 999px; background: #1b1e26; }
 html[data-look="cinema"] #player::backdrop { background: radial-gradient(ellipse at 50% 40%, #14100af2, #000 70%); }
-html[data-look="cinema"] #player video { border-radius: 4px; box-shadow: 0 0 60px rgba(245, 200, 106, .16); }
+html[data-look="cinema"] #player :is(video, #picture) { border-radius: 4px; box-shadow: 0 0 60px rgba(245, 200, 106, .16); }
 html[data-look="cinema"] #jump { border-radius: 999px; background: #f5c86a; color: #191204; }
 
 /* ===== Журнал: шапка издания, под ней оглавление с номерами ===== */
@@ -53,7 +53,7 @@ html[data-look="magazine"] .tools > * { border-width: 0 0 1px; background: none;
 html[data-look="magazine"] #refresh { border: 0; font-style: normal; }
 html[data-look="magazine"] #grid { display: block; }
 html[data-look="magazine"] .tile { overflow: visible; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ap-text) 30%, transparent); background: none; }
-html[data-look="magazine"] .play { display: grid; grid-template: "no cover name time" 1fr "no cover sub time" 1fr / 74px 190px minmax(0, 1fr) 150px; gap: 0 26px; padding: 18px 132px 18px 0; }
+html[data-look="magazine"] .play { display: grid; grid-template: "no cover name time" 1fr "no cover sub time" 1fr / 74px 190px minmax(0, 1fr) 150px; gap: 0 26px; padding: 18px 172px 18px 0; }
 html[data-look="magazine"] .play::before { content: counter(clip, decimal-leading-zero); grid-area: no; align-self: start; color: var(--ap-text-3); font: 800 34px/1 Unbounded, sans-serif; letter-spacing: -.06em; }
 html[data-look="magazine"] .tile:hover .play::before { color: var(--ap-accent); }
 html[data-look="magazine"] .cover { grid-area: cover; margin: 0; border: 1px solid var(--ap-text); }
@@ -68,7 +68,8 @@ html[data-look="magazine"] .play small { grid-area: sub; margin-top: 5px; font-s
 html[data-look="magazine"] .play .detail { grid-area: time; align-self: center; margin: 0; text-align: right; font-size: 13px; }
 html[data-look="magazine"] .play .time { display: block; color: var(--ap-text); font: 600 12px/1.8 Unbounded, sans-serif; }
 html[data-look="magazine"] .play .place::before { content: none; }
-html[data-look="magazine"] :is(.heart, .pencil, .trash) { top: 50%; bottom: auto; margin-top: -18px; border-radius: 0; background: none; color: var(--ap-text-3); }
+html[data-look="magazine"] :is(.heart, .share, .pencil, .trash) { top: 50%; bottom: auto; margin-top: -18px; border-radius: 0; background: none; color: var(--ap-text-3); }
+html[data-look="magazine"] .share { right: 120px; }
 html[data-look="magazine"] .heart { right: 80px; }
 html[data-look="magazine"] .heart[aria-pressed="true"] { color: var(--ap-accent); }
 html[data-look="magazine"] .pencil { right: 40px; }
@@ -84,7 +85,7 @@ html[data-look="magazine"] #jump { background: var(--ap-text); color: var(--ap-b
     html[data-look="magazine"] .play::before { content: none; }
     html[data-look="magazine"] .play b { font-size: 17px; }
     html[data-look="magazine"] .play .detail { align-self: start; text-align: left; }
-    html[data-look="magazine"] .tile :is(.heart, .pencil, .trash) { top: auto; bottom: 8px; }
+    html[data-look="magazine"] .tile :is(.heart, .share, .pencil, .trash) { top: auto; bottom: 8px; }
 }
 
 /* ===== Манга: страница из панелей, название в облачке, длина — взрывом ===== */
@@ -115,18 +116,19 @@ html[data-look="manga"] .play > small { bottom: 11px; padding: 4px 11px; backgro
 /* Время — подпись сбоку панели */
 html[data-look="manga"] .play > .detail { top: 50%; right: 0; bottom: auto; left: auto; padding: 9px 3px; background: var(--ap-bg); color: var(--ap-text); font-size: 12px; font-weight: 700; writing-mode: vertical-rl; transform: translateY(-50%); }
 html[data-look="manga"] .play .place { display: none; }
-html[data-look="manga"] :is(.heart, .pencil, .trash) { top: 0; bottom: auto; border-radius: 0; background: var(--ap-text); color: var(--ap-bg); }
+html[data-look="manga"] :is(.heart, .share, .pencil, .trash) { top: 0; bottom: auto; border-radius: 0; background: var(--ap-text); color: var(--ap-bg); }
 html[data-look="manga"] .heart { right: 0; }
 html[data-look="manga"] .heart[aria-pressed="true"] { background: var(--ap-accent); color: var(--ap-on-accent); }
 html[data-look="manga"] .pencil { right: 36px; }
 html[data-look="manga"] .trash { right: 72px; }
-html[data-look="manga"] :is(.pencil, .trash):hover { background: var(--ap-accent); color: var(--ap-on-accent); }
+html[data-look="manga"] .share { right: 108px; }
+html[data-look="manga"] :is(.share, .pencil, .trash):hover { background: var(--ap-accent); color: var(--ap-on-accent); }
 html[data-look="manga"] .empty { justify-self: center; align-self: start; max-width: 460px; padding: 34px 48px; border: 4px solid var(--ap-text); border-radius: 50%; background: var(--ap-bg); color: var(--ap-text); font-weight: 700; }
 html[data-look="manga"] :is(section, dialog) { border: 4px solid var(--ap-text); box-shadow: 8px 8px 0 var(--ap-text); }
 html[data-look="manga"] dialog { box-shadow: 8px 8px 0 var(--ap-accent); }
 html[data-look="manga"] dialog button { box-shadow: 3px 3px 0 var(--ap-text); font-weight: 700; }
 html[data-look="manga"] #player header b { padding: 7px 14px; background: var(--ap-text); color: var(--ap-bg); font-weight: 900; text-transform: uppercase; }
-html[data-look="manga"] #player video { border: 4px solid var(--ap-text); }
+html[data-look="manga"] #player :is(video, #picture) { border: 4px solid var(--ap-text); }
 html[data-look="manga"] #jump { border-color: var(--ap-text); text-transform: uppercase; }
 
 /* ===== Аркада: кассета в кинескопе, номер слота, длина клипа — полоса энергии ===== */
@@ -158,14 +160,15 @@ html[data-look="arcade"] .play b { font-size: 18px; font-weight: 800; }
 html[data-look="arcade"] .play .detail { margin-right: 84px; font-weight: 600; }
 html[data-look="arcade"] .play .time { color: var(--ap-success); }
 html[data-look="arcade"] .play::after { content: ""; order: 1; height: 10px; margin: 2px 4px 8px; border-radius: 2px; background: repeating-linear-gradient(90deg, transparent 0 8px, var(--ap-surface) 8px 11px), linear-gradient(90deg, var(--ap-success), var(--ap-accent)) 0 / calc(var(--len, 1) * 100%) 100% no-repeat, var(--ap-line); }
-html[data-look="arcade"] .heart { top: 26px; right: 26px; border-radius: 6px; background: #05030fc0; }
+html[data-look="arcade"] :is(.heart, .share) { top: 26px; right: 26px; border-radius: 6px; background: #05030fc0; }
+html[data-look="arcade"] .share { right: 68px; }
 html[data-look="arcade"] .heart[aria-pressed="true"] { color: #f472b6; text-shadow: 0 0 10px #f472b6; }
 html[data-look="arcade"] .pencil { right: 48px; bottom: 22px; border-radius: 6px; }
 html[data-look="arcade"] .trash { right: 10px; bottom: 22px; border-radius: 6px; }
 html[data-look="arcade"] .empty::before { content: "INSERT CLIP"; display: block; margin-bottom: 18px; color: var(--ap-warning); font: 20px 'Press Start 2P', monospace; animation: clip-blink 1.2s steps(1) infinite; }
 html[data-look="arcade"] dialog { border: 3px solid var(--ap-accent); box-shadow: 0 0 60px var(--ap-accent-line); }
 html[data-look="arcade"] #player header b { color: var(--ap-warning); }
-html[data-look="arcade"] #player video { border: 10px solid #05030f; border-radius: 22px; box-shadow: 0 0 0 3px var(--ap-line-strong), 0 0 40px color-mix(in srgb, var(--ap-success) 35%, transparent); }
+html[data-look="arcade"] #player :is(video, #picture) { border: 10px solid #05030f; border-radius: 22px; box-shadow: 0 0 0 3px var(--ap-line-strong), 0 0 40px color-mix(in srgb, var(--ap-success) 35%, transparent); }
 html[data-look="arcade"] #jump { padding: 14px 18px; border-radius: 6px; font: 11px/1.4 'Press Start 2P', monospace; text-transform: uppercase; box-shadow: 0 5px 0 color-mix(in srgb, var(--ap-accent) 55%, #000); }
 html[data-look="arcade"] #jump:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in srgb, var(--ap-accent) 55%, #000); }
 @keyframes clip-blink { 50% { opacity: .25; } }
@@ -195,12 +198,16 @@ html[data-look="bento"] .play > :is(b, small) { flex: none; margin-inline: 9px; 
 html[data-look="bento"] .play > b { font-size: 16px; font-weight: 700; }
 html[data-look="bento"] .play > .detail { margin-top: 6px; margin-right: 72px; }
 html[data-look="bento"] .play .place { display: none; }
-html[data-look="bento"] .heart { top: 18px; right: 18px; background: #ffffffe6; color: #161a24; }
+html[data-look="bento"] :is(.heart, .share) { top: 18px; right: 18px; background: #ffffffe6; color: #161a24; }
+html[data-look="bento"] .share { right: 62px; }
 html[data-look="bento"] .heart[aria-pressed="true"] { background: #e5365d; color: #fff; }
 html[data-look="bento"] .pencil { right: 44px; bottom: 6px; }
 html[data-look="bento"] .trash { right: 9px; bottom: 6px; }
 html[data-look="bento"] .empty { align-self: start; padding: 60px 24px; border-radius: 28px; background: var(--ap-surface); }
 html[data-look="bento"] :is(section, dialog) { border-color: transparent; border-radius: 28px; box-shadow: var(--ap-shadow); }
 html[data-look="bento"] :is(section, dialog) button { border-radius: 999px; }
-html[data-look="bento"] #player video { border-radius: 20px; }
+html[data-look="bento"] #player :is(video, #picture) { border-radius: 20px; }
 @media (max-width: 520px) { html[data-look="bento"] .intro { padding: 20px; } }
+
+/* У скриншота нет длины: полоса «длины» в «Аркаде» не нужна */
+html[data-look="arcade"] .tile.shot .play::after { visibility: hidden; }

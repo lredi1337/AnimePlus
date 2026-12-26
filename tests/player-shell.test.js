@@ -65,7 +65,7 @@ function mount(extra = {}) {
     const shell = w.AgPlayerShell.create({
         stalled: time=>calls.push(['stalled',time]),
         getSettings: () => ({ voice_priority_list: ['AniDUB'], ...extra }),
-        clipContext: extra.clipContext,clipRanges:extra.clipRanges,
+        clipContext: extra.clipContext,clipRanges:extra.clipRanges,snapshot: extra.snapshot,openMoments: extra.openMoments,
         patchSettings: async () => {},
         getTimings: () => ({ op: { start: 60, end: 150 }, ed: { start: 0, end: 0 } }),
         nav: (dir) => calls.push(['nav', dir]),
@@ -75,6 +75,81 @@ function mount(extra = {}) {
     const sh = w.document.getElementById('ag-shell').shadowRoot;
     return { w, shell, sh, calls };
 }
+
+// Геометрия, которой нет в jsdom: кадр 900×500, нижняя панель с отметки 440, кнопка с центром в 700
+function laidOut(w, sh) {
+    const rect = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height });
+    const root = sh.querySelector('.root');
+    Object.defineProperty(root, 'offsetWidth', { value: 900, configurable: true });
+    root.getBoundingClientRect = rect(0, 0, 900, 500);
+    sh.querySelector('.bottom').getBoundingClientRect = rect(24, 440, 852, 48);
+    sh.querySelector('[data-act="voices"]').getBoundingClientRect = rect(689, 456, 22, 30);
+    sh.querySelector('[data-act="settings"]').getBoundingClientRect = rect(839, 456, 22, 30);
+    return root;
+}
+
+test('Окна плеера: окошко открывается над своей кнопкой и не сдвигает управление', t => {
+    const extra = { playerWindows: 'popup', testClock: true };
+    const { w, sh, shell } = mount(extra);
+    t.after(() => { shell.destroy(); w.close(); });
+    const root = laidOut(w, sh);
+    const panel = sh.querySelector('.panel');
+    const press = sel => sh.querySelector(sel).click();
+
+    press('[data-act="voices"]');
+    assert.equal(root.dataset.windows, 'popup');
+    assert.ok(panel.classList.contains('on'));
+    assert.ok(!root.classList.contains('with-panel'), 'кадр и кнопки остаются во всю ширину');
+    assert.deepEqual([panel.style.width, panel.style.right, panel.style.bottom, panel.style.maxHeight], ['300px', '50px', '68px', '424px']);
+
+    // У кнопки с краю окошко не выходит за кадр
+    press('[data-act="settings"]');
+    assert.equal(panel.style.right, '8px');
+
+    press('[data-act="settings"]');
+    assert.ok(!panel.classList.contains('on'));
+    assert.equal(panel.style.right, '');
+
+    // В низком плеере каждый пиксель на счету: окошко опускается до ряда кнопок и накрывает шкалу времени
+    const rect = (top, height) => () => ({ left: 0, top, width: 526, height, right: 526, bottom: top + height });
+    Object.defineProperty(root, 'offsetWidth', { value: 526, configurable: true });
+    root.getBoundingClientRect = rect(0, 296);
+    sh.querySelector('.bottom').getBoundingClientRect = rect(196, 86);
+    sh.querySelector('.bar').getBoundingClientRect = rect(238, 44);
+    press('[data-act="settings"]');
+    assert.deepEqual([panel.style.bottom, panel.style.maxHeight], ['66px', '222px']);
+    press('[data-act="settings"]');
+
+    // Пока рядом подсказка лисы, широкое окно в таком плеере ужимается и уходит к краю: обоим нужно место
+    const guide = sh.querySelector('.guide');
+    guide.hidden = false;
+    press('[data-act="settings"]');
+    assert.deepEqual([panel.style.width, panel.style.right, guide.style.maxWidth], ['266px', '8px', '228px']);
+    assert.ok(guide.classList.contains('slim'));
+});
+
+test('Окна плеера: по умолчанию панель сбоку, выбор меняется и при открытом окне', t => {
+    const extra = { testClock: true };
+    const { w, sh, shell } = mount(extra);
+    t.after(() => { shell.destroy(); w.close(); });
+    const root = laidOut(w, sh);
+    const panel = sh.querySelector('.panel');
+    sh.querySelector('[data-act="voices"]').click();
+    assert.equal(root.dataset.windows, 'side');
+    assert.ok(root.classList.contains('with-panel'));
+    assert.equal(panel.style.width, '');
+
+    extra.playerWindows = 'popup';
+    // mount копирует настройки в новый объект, но читает extra заново при каждой сверке
+    w.syncPlayback();
+    assert.ok(!root.classList.contains('with-panel'));
+    assert.equal(panel.style.width, '300px');
+
+    extra.playerWindows = 'side';
+    w.syncPlayback();
+    assert.ok(root.classList.contains('with-panel'));
+    assert.equal(panel.style.width, '');
+});
 
 test('Буферизация: пропускает паузу, перемотка в незагруженное место тоже считается зависанием',t=>{
     const {w,shell,calls} = mount({autoRecover:true,testClock:true});
@@ -329,6 +404,95 @@ test('Клипы остаются поверх прогресса, подска�
     assert.equal(v.currentTime,500);
 });
 
+test('Скриншот отмечен на полосе точкой и подписан при наведении',async t=>{
+    const {w,sh,shell}=mount({testClock:true,clipContext:()=>({episode:'1'}),
+        clipRanges:async()=>[{start:200,end:200,kind:'shot'}]});
+    t.after(()=>{shell.destroy();w.close();});
+    const v=w.document.querySelector('video');
+    Object.defineProperties(v,{duration:{value:1000},readyState:{value:2}});
+    const tick=async()=>{w.syncPlayback();await new Promise(r=>setImmediate(r));};
+    await tick();await tick();
+    const mark=sh.querySelector('.clip-zone.shot');
+    assert.equal(mark.style.left,'20%');
+    assert.equal(mark.style.width,'');
+    const rail=sh.querySelector('.track');
+    rail.getBoundingClientRect=()=>({left:0,width:1000});
+    rail.dispatchEvent(new w.MouseEvent('pointermove',{clientX:201}));
+    assert.equal(sh.querySelector('.tip .name').textContent,'Скриншот');
+    // Точка стоит серединой на своём времени: подсказка есть и чуть левее неё
+    const hover=x=>{rail.dispatchEvent(new w.MouseEvent('pointermove',{clientX:x}));return sh.querySelector('.tip .name').textContent;};
+    assert.equal(hover(197),'Скриншот');
+    assert.equal(hover(188),'');
+    assert.equal(hover(212),'');
+});
+
+test('Настройки — меню: значения видны сразу, список открывается отдельным экраном и возвращает назад',t=>{
+    const {w,sh,shell}=mount({testClock:true,sleep:{left:()=>0,set:()=>{}}});
+    t.after(()=>{shell.destroy();w.close();});
+    w.syncPlayback();
+    const gear=sh.querySelector('[data-act="settings"]');
+    const title=()=>sh.querySelector('.panel h3').firstChild.textContent;
+    const row=screen=>sh.querySelector(`.panel [data-screen="${screen}"]`);
+    const value=screen=>row(screen).querySelector('.meta').textContent;
+    const esc=()=>w.document.body.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,composed:true}));
+    gear.click();
+    assert.equal(value('speed'),'1x');
+    assert.equal(value('auto'),'Всё включено');
+    assert.equal(sh.querySelector('.panel [role="switch"]'),null,'переключатели лежат на своём экране');
+
+    row('speed').click();
+    assert.equal(title(),'Скорость');
+    [...sh.querySelectorAll('.panel .row')].find(b=>b.textContent==='2x').click();
+    assert.equal(w.document.querySelector('video').playbackRate,2);
+    assert.equal(title(),'Настройки','после выбора меню возвращается само');
+    assert.equal(value('speed'),'2x');
+
+    row('auto').click();
+    assert.equal(sh.querySelectorAll('.panel [role="switch"]').length,6);
+    sh.querySelector('.panel .back').click();
+    assert.equal(title(),'Настройки');
+
+    row('auto').click();
+    esc();
+    assert.equal(title(),'Настройки','Esc возвращает на шаг назад');
+    esc();
+    assert.ok(!sh.querySelector('.panel').classList.contains('on'));
+
+    gear.click();
+    row('speed').click();
+    gear.click();
+    gear.click();
+    assert.equal(title(),'Настройки','панель открывается с главного экрана');
+});
+
+test('Клипы открываются своей кнопкой: кадр и клип рядом, в настройках их нет',async t=>{
+    const taken=[];
+    let library=0;
+    const {w,sh,shell}=mount({testClock:true,keys:{shot:'c'},snapshot:{take:v=>taken.push(v.tagName)},openMoments:()=>library++});
+    t.after(()=>{shell.destroy();w.close();});
+    w.AgClip={open(){}};
+    w.syncPlayback();
+    const button=sh.querySelector('[data-act="clips"]');
+    // Бета — весь раздел: метка на кнопке и в заголовке окна, на самих «Кадр» и «Клип» её не повторяем
+    assert.equal(button.querySelector('.label').textContent,'Клипы');
+    assert.equal(button.querySelector('.beta').textContent,'бета');
+    sh.querySelector('[data-act="settings"]').click();
+    assert.equal(sh.querySelector('.makers'),null);
+    button.click();
+    assert.equal(button.getAttribute('aria-expanded'),'true');
+    const box=sh.querySelector('.makers');
+    assert.deepEqual([...box.querySelectorAll('button b')].map(b=>b.textContent),['Кадр','Клип']);
+    assert.equal(sh.querySelector('.panel h3 .beta').textContent,'бета');
+    assert.equal(box.querySelector('.beta'),null);
+    assert.match(box.querySelector('.shot-make small').textContent,/клавиша C/);
+    box.querySelector('.shot-make').click();
+    assert.deepEqual(taken,['VIDEO']);
+    sh.querySelector('.clips-library').click();
+    assert.equal(library,1);
+    button.click();
+    assert.equal(sh.querySelector('.makers'),null);
+});
+
 test('Создание клипа обновляет шкалу без повторной загрузки серии',async t=>{
     let list=[],calls=0;
     const {w,sh,shell}=mount({testClock:true,clipContext:()=>({episode:'1'}),
@@ -339,8 +503,8 @@ test('Создание клипа обновляет шкалу без повт�
     Object.defineProperties(v,{duration:{value:1400},readyState:{value:2}});
     const tick=async()=>{w.syncPlayback();await new Promise(r=>setImmediate(r));};
     await tick();
-    sh.querySelector('[data-act="settings"]').click();
-    assert.ok(sh.textContent.includes('Создать клип'));
+    sh.querySelector('[data-act="clips"]').click();
+    assert.ok(sh.querySelector('.clip-make'));
     assert.ok(!sh.textContent.includes('Сохранить метку'));
     await tick();
     assert.equal(calls,1);

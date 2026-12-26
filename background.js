@@ -1,5 +1,5 @@
 // background.js — Маршрутизатор фоновых сообщений и событий Chrome Extension
-importScripts('./moments/store.js', './schedule/voices.js', './credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
+importScripts('./moments/store.js', './schedule/voices.js', './credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/shared/diary.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
 
 // Хосты, к которым content-скрипты могут обращаться через fetch_shikimori.
 // Без белого списка обработчик был открытым прокси с правами расширения на любой URL
@@ -120,9 +120,25 @@ const failure = (err) => ({ success: false, error: err.message });
 const importFailure = err => ({success:false,reason:err?.message === 'Shikimori account changed' ? 'account' :
     err?.name === 'TypeError' && /fetch/i.test(err.message) ? 'network' : 'background'});
 
+const SHOT_MAX_CHARS = 40 * 1024 * 1024;
+// Момент из серии (клип или скриншот): только с включённого сайта, а название и серию называет сама страница
+async function momentPage(sender, episode) {
+    const tab = sender.tab;
+    if (!Number.isInteger(tab?.id) || !tab.url?.startsWith('https://')) return { refuse: FORBIDDEN };
+    await AgSites.ready;
+    const site = AgSites.byUrl(tab.url);
+    const settings = await chrome.storage.local.get('ag_settings');
+    if (!site || !AgSites.isEnabled(settings.ag_settings || {}, site.id)) return { refuse: FORBIDDEN };
+    const info = await chrome.tabs.sendMessage(tab.id, { type: 'AG_GET_PAGE_INFO', episode }, { frameId: 0 });
+    const title = info?.title || info?.origTitle;
+    if (!title || info.siteId !== site.id || !info.episode) return { refuse: { success: false } };
+    return { tab, page: { title, episode: String(info.episode), site: site.id, source: tab.url.split(/[?#]/)[0] } };
+}
+
 // Действие: [обработчик, ответ при сбое]. Обработчик возвращает ответ, а ошибку ловит маршрутизатор: отправитель не остаётся без ответа
 const MESSAGE_HANDLERS = {
     open_settings: [() => { chrome.runtime.openOptionsPage(); }],
+    open_moments: [() => { chrome.tabs.create({ url: chrome.runtime.getURL('moments/index.html') }); }],
     close_current_tab: [(m, sender) => {
         if (sender.tab && sender.tab.id) chrome.tabs.remove(sender.tab.id).catch(() => {});
         return { success: true };
@@ -177,24 +193,30 @@ const MESSAGE_HANDLERS = {
         return globalThis.MomentStore.ranges({site:site.id,title,episode:String(info.episode),season});
     },()=>null],
     collect_clip: [async ({token,episode,editor},sender) => {
-        const tab = sender.tab;
-        if (!Number.isInteger(tab?.id) || !Number.isInteger(sender.frameId) ||
-            !/^[a-f0-9-]{36}$/.test(token) || !tab.url?.startsWith('https://')) return FORBIDDEN;
-        await AgSites.ready;
-        const site = AgSites.byUrl(tab.url);
-        const settings = await chrome.storage.local.get('ag_settings');
-        if (!site || !AgSites.isEnabled(settings.ag_settings || {},site.id)) return FORBIDDEN;
-        const info = await chrome.tabs.sendMessage(tab.id,{type:'AG_GET_PAGE_INFO',episode},{frameId:0});
-        const title = info?.title || info?.origTitle;
-        if (!title || info.siteId !== site.id || !info.episode) return {success:false};
+        if (!Number.isInteger(sender.frameId) || !/^[a-f0-9-]{36}$/.test(token)) return FORBIDDEN;
+        const moment = await momentPage(sender, episode);
+        if (moment.refuse) return moment.refuse;
+        const {tab, page} = moment;
         const key = 'clip:'+token;
-        await chrome.storage.session.set({[key]:{tab:tab.id,frame:sender.frameId,title,episode:String(info.episode),
-            site:site.id,source:tab.url.split(/[?#]/)[0],expires:Date.now()+600000}});
+        await chrome.storage.session.set({[key]:{tab:tab.id,frame:sender.frameId,...page,expires:Date.now()+600000}});
         try {
             const page = editor===true ? 'editor' : 'index';
             await chrome.tabs.create({url:chrome.runtime.getURL('moments/'+page+'.html#'+token)});
         } catch (err) { await chrome.storage.session.remove(key); throw err; }
         return {success:true};
+    },failure],
+    // Скриншот кадра: такой же момент в «Моих клипах», только сохраняется сразу, без новой вкладки
+    save_shot: [async ({data,time,episode,season,voice},sender) => {
+        const moment = await momentPage(sender, episode);
+        if (moment.refuse) return moment.refuse;
+        if (typeof data !== 'string' || !data || data.length > SHOT_MAX_CHARS || !Number.isFinite(time) || time < 0) return {success:false};
+        const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {type:'image/png'});
+        const text = (value) => (typeof value === 'string' ? value.slice(0,100) : '');
+        const {title, site, source} = moment.page;
+        const place = await globalThis.MomentStore.saveShot({version:1,kind:'shot',id:crypto.randomUUID(),title,
+            episode:moment.page.episode,site,source,start:time,end:time,season:text(season),voice:text(voice),
+            bytes:blob.size,created:Date.now()}, blob);
+        return {success:true,place};
     },failure],
     voice_watch: [(m,sender) => globalThis.AgScheduleVoices.update(m,sender),failure],
 
@@ -252,6 +274,13 @@ const MESSAGE_HANDLERS = {
     shiki_import_titles: [shikiImportTitles, importFailure],
     home_search: [homeSearch, () => ({success:false})],
     library_formats: [libraryFormats, () => ({success:false})],
+    // Дневник просмотра (modules/shared/diary.js): пишет учёт серий, убирает только страница дневника
+    diary_add: [async (m) => { await updateStorageObject(AgDiary.KEY, (saved) => AgDiary.add(saved, m.item)); return { success: true }; }, failure],
+    diary_remove: [async (m, sender) => {
+        if (!isExtensionPage(sender)) return FORBIDDEN;
+        await updateStorageObject(AgDiary.KEY, (saved) => AgDiary.remove(saved, m.key, m.stamps));
+        return { success: true };
+    }, failure],
     shiki_sync_progress: [async m => {
         const {shikimoriId,episode,status} = m;
         // Учитываем только подтверждение трекера. Перемотка в конец сама по себе не считается просмотром.

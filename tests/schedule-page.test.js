@@ -62,6 +62,19 @@ function openSchedule(query, { entries, watching = null, loaded = true, settings
 const titles = (doc) => [...doc.querySelectorAll('.sch__title')].map(n => n.textContent);
 const cardOf = (doc, id) => doc.querySelector(`.sch__card[data-id="${id}"]`);
 
+test('вышедший целиком тайтл: вся серия доступна, без отсчёта и с пометкой', async t => {
+    const { entries, today } = week();
+    const day = (today + 1) % 7;
+    const done = { ...entries[0], id: 40, russian: 'Законченный', ep: 12, episodes: 12, episodesAired: 12, day, at: Date.now() + 20 * HOUR, done: true };
+    const { w, doc } = openSchedule({ pick: '1', site: 'jutsu' }, { entries: [done] });
+    t.after(() => w.close());
+    await tick();
+    const card = cardOf(doc, 40);
+    assert.equal(card.querySelector('.sch__when').textContent, 'все вышли');
+    assert.ok(card.querySelector('.sch__when').classList.contains('is-out'));
+    assert.match(card.querySelector('.sch__meta').textContent, /^12 серий · TV$/);
+});
+
 test('локальное расписание: добавить в планы без перехода, отфильтровать и не выдумывать прогресс', async t => {
     const {entries} = week();
     const {w,doc,store,visited} = openSchedule({pick:'1',site:'jutsu'},{entries});

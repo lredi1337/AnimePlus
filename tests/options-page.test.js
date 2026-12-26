@@ -24,7 +24,7 @@ async function openPage(initial, { search = '', extra = {} } = {}) {
             onChanged: { addListener: (fn) => changed.push(fn) }
         }
     };
-    for (const f of ['modules/shared/look.js', 'config.js', 'modules/player/shell-view.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/sites.js', 'options/support-quiz.js', 'options/fix-tree.js', 'options/options.js']) w.eval(read(f));
+    for (const f of ['modules/shared/look.js', 'config.js', 'modules/shared/diary.js', 'modules/shared/backup.js', 'modules/player/shell-view.js', 'modules/shared/ui-kit.js', 'modules/shared/guide.js', 'modules/shared/guide-fox.js', 'modules/shared/sites.js', 'options/support-quiz.js', 'options/fix-tree.js', 'options/options.js']) w.eval(read(f));
     await tick();
     // Настройки поменяли в другом месте: то же, что шлёт chrome.storage.onChanged
     const changeFromOutside = (patch) => {
@@ -258,7 +258,7 @@ test('редактор темы: части на вкладках, видна о
     doc.getElementById('skinCreate').click();
     assert.ok(doc.querySelector('.skin-card').classList.contains('editing'));
     const tabs = [...doc.querySelectorAll('#edTabs [role="tab"]')];
-    assert.deepEqual(tabs.map(t => t.textContent), ['Панель', 'Центр', 'Боковые', 'Кнопки', 'Цвета']);
+    assert.deepEqual(tabs.map(t => t.textContent), ['Панель', 'Центр', 'Окна', 'Кнопки', 'Цвета']);
     const visible = () => [...doc.querySelectorAll('.ed-group')].filter(g => !g.hidden).map(g => g.dataset.tab);
     assert.deepEqual(visible(), ['Панель']);
     tabs[4].click();
@@ -502,11 +502,15 @@ test('превью темы кликабельное: панели открыв�
     assert.equal(sh.querySelector('.panel h3').firstChild.textContent, 'Плеер');
 
     press('[data-act="settings"]');
+    press('.panel [data-p="screen:quality"]');
+    press('.panel [data-p="quality:2"]');
+    assert.match(sh.querySelector('.panel [data-p="screen:quality"]').textContent, /480p/, 'в превью то же меню');
+    press('.panel [data-p="screen:auto"]');
     const before = JSON.stringify(store.ag_settings);
     press('.panel [role="switch"]');
     assert.equal(JSON.stringify(store.ag_settings), before, 'переключатели в превью только показывают вид');
 
-    press('.panel h3 button');
+    press('.panel h3 button[data-p="close"]');
     assert.ok(!root.classList.contains('with-panel'));
     // Смена темы не закрывает открытую панель: темы удобно сравнивать
     press('[data-act="settings"]');
@@ -514,6 +518,30 @@ test('превью темы кликабельное: панели открыв�
     await tick();
     assert.equal(doc.querySelector('#skinPreview > div').shadowRoot.querySelector('.root').dataset.skin, 'islands');
     assert.ok(doc.querySelector('#skinPreview > div').shadowRoot.querySelector('.root').classList.contains('with-panel'));
+    w.close();
+});
+
+test('окна плеера: выбор «панелью сбоку» или «окошком» сохраняется и виден в превью', async () => {
+    const { w, doc, store } = await openPage({ playerSkin: 'glass' });
+    const sh = () => doc.querySelector('#skinPreview > div').shadowRoot;
+    const choice = (name) => doc.querySelector(`#winChoice [data-windows="${name}"]`);
+    assert.equal(choice('side').getAttribute('aria-checked'), 'true', 'по умолчанию классический вид');
+
+    choice('popup').click();
+    await tick();
+    assert.equal(store.ag_settings.playerWindows, 'popup');
+    assert.equal(choice('popup').getAttribute('aria-checked'), 'true');
+    assert.equal(choice('side').getAttribute('aria-checked'), 'false');
+    const root = sh().querySelector('.root');
+    assert.equal(root.dataset.windows, 'popup');
+    // Разницу видно сразу: в превью открывается окно
+    assert.ok(sh().querySelector('.panel').classList.contains('on'));
+    assert.ok(!root.classList.contains('with-panel'));
+
+    choice('side').click();
+    await tick();
+    assert.equal(store.ag_settings.playerWindows, 'side');
+    assert.ok(root.classList.contains('with-panel'));
     w.close();
 });
 
@@ -622,9 +650,9 @@ test('конструктор: части сочетаются свободно, 
     const strip = doc.getElementById('edOrder');
     assert.ok(!strip.closest('form'), 'полоса стоит под превью, а не в столбце ручек');
     assert.ok(!doc.getElementById('edStrip').hidden, 'во время правки полоса видна');
-    assert.deepEqual(chipIds(doc), ['skip', 'clock', 'gap', 'vol', 'episodes', 'voices', 'players', 'settings', 'full']);
+    assert.deepEqual(chipIds(doc), ['skip', 'clock', 'gap', 'vol', 'episodes', 'voices', 'players', 'clips', 'settings', 'full']);
     // «Весь экран» в начало с клавиатуры: стрелка влево, пока не станет первой
-    for (let i = 0; i < 8; i++) chip(doc, 'full').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    for (let i = 0; i < 9; i++) chip(doc, 'full').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     assert.equal(chipIds(doc)[0], 'full');
     assert.equal(doc.activeElement.dataset.id, 'full', 'фокус остаётся на передвинутой кнопке');
     assert.equal(root.style.getPropertyValue('--ord-full'), '0');

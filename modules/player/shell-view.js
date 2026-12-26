@@ -26,6 +26,8 @@
         unfull: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
         pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" fill="currentColor" stroke="none"/>',
         close: '<path d="M6 6l12 12M18 6L6 18"/>',
+        camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+        scissors: '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6"/>',
         search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
         check: '<path d="M5 12l5 5 9-10"/>',
         skip: '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>'
@@ -57,6 +59,7 @@
         { id: 'episodes', name: 'Серии', hide: true },
         { id: 'voices', name: 'Озвучка', hide: true },
         { id: 'players', name: 'Плеер', hide: true },
+        { id: 'clips', name: 'Клипы', hide: true },
         { id: 'settings', name: 'Настройки', hide: false },
         { id: 'full', name: 'Весь экран', hide: true }
     ];
@@ -99,7 +102,12 @@
         const v = src && typeof src === 'object' ? src : {};
         const out = {};
         for (const [key, knob] of Object.entries(KNOBS)) {
-            const x = v[key];
+            let x = v[key];
+            // Темы, сохранённые до кнопки «Клипы»: она встаёт перед настройками, порядок зрителя цел
+            if (knob.type === 'order' && Array.isArray(x) && !x.includes('clips') && x.includes('settings')) {
+                const at = x.indexOf('settings');
+                x = [...x.slice(0, at), 'clips', ...x.slice(at)];
+            }
             let ok = false;
             if (knob.type === 'color') ok = typeof x === 'string' && HEX.test(x);
             else if (knob.type === 'number') ok = typeof x === 'number' && Number.isFinite(x);
@@ -196,6 +204,8 @@
     /** Ставит тему из настроек на корень оболочки: встроенную или свою (атрибуты и переменные). Прежние значения снимаются */
     function paintSkin(rootEl, settings) {
         const s = settings || {};
+        // Как открываются окна, от темы не зависит
+        rootEl.dataset.windows = s.playerWindows === 'popup' ? 'popup' : 'side';
         const raw = Array.isArray(s.custom_skins) ? s.custom_skins.find(x => x && x.id === s.playerSkin) : null;
         const custom = raw ? cleanCustom(raw) : null;
         const id = custom ? 'custom' : (SKINS.some(x => x.id === s.playerSkin) ? s.playerSkin : SKINS[0].id);
@@ -278,6 +288,7 @@
         .rail i { position: absolute; top: 0; bottom: 0; left: 0; display: block; border-radius: var(--rail-radius); }
         .buffer { background: var(--rail-buffer); }
         .rail .clip-zone { pointer-events:none; top:-1px; bottom:-1px; min-width:3px; background:linear-gradient(#ffed9c,#ffbd25); box-shadow:0 0 0 1px #66430066,0 0 5px #ffc32455; }
+        .rail .clip-zone.shot { top:50%; bottom:auto; width:7px; height:7px; margin:-3.5px 0 0 -3.5px; min-width:0; border-radius:50%; background:#fff; box-shadow:0 0 0 2px #ffbd25; }
         .tip.clip-tip .name { color:#ffcf48; text-shadow:0 1px 3px #211600; }
         .zone { background: var(--rail-zone); }
         .done { background: var(--rail-done); box-shadow: var(--rail-glow); }
@@ -334,6 +345,29 @@
         .chip { padding: 6px 12px; border-radius: var(--chip-radius); background: var(--chip-bg); border: var(--chip-border); white-space: nowrap; flex: none; }
         .chip:hover { background: var(--chip-hover); }
         .chip.on { background: var(--chip-on-bg); color: var(--chip-on-fg); border: var(--chip-on-border); font-weight: 600; }
+        .sleep { padding-top: 8px; }
+        .sleep-counter { display: flex; align-items: center; justify-content: center; gap: 12px; }
+        .sleep-counter .chip { min-width: 36px; }
+        .sleep-hint { text-align: center; margin-bottom: 10px; }
+        .sleep-off[hidden] { display: none; }
+        .menu-line { flex: none; height: 1px; margin: 6px 8px; background: currentColor; opacity: .12; }
+        .row.menu svg { flex: none; opacity: .6; }
+        /* Низкий плеер: меню настроек целиком, без прокрутки */
+        @container (max-width: 620px) { .panel { padding: 12px 14px; } .panel h3 { margin-bottom: 6px; } .row.menu, .row.all-settings { min-height: 30px; padding-top: 5px; padding-bottom: 5px; } .menu-line { margin-top: 2px; margin-bottom: 2px; } }
+        .panel h3 .back { order: -1; margin-right: 8px; }
+        .panel h3 .back + button { margin-left: auto; }
+        .makers { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 6px 8px 4px; flex: none; }
+        .maker { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px 11px; border-radius: var(--row-radius); background: var(--chip-bg); border: var(--chip-border); }
+        .maker:hover { background: var(--chip-hover); }
+        .maker svg { width: 26px; height: 26px; margin-bottom: 3px; }
+        .maker b { font-weight: 600; }
+        .maker small { font-size: 11px; opacity: .65; }
+        .beta { padding: 1px 5px; border-radius: 4px; background: #ffcf48; color: #211600; font: 700 9px/13px system-ui, sans-serif; font-style: normal; text-transform: uppercase; text-shadow: none; }
+        .panel h3 .beta { margin: 0 auto 0 8px; }
+        .bar button[data-act="clips"] { position: relative; }
+        .bar button .beta { position: absolute; top: -5px; right: -3px; padding: 0 3px; font-size: 7px; line-height: 10px; pointer-events: none; }
+        .sleep .chip:disabled { opacity: .4; cursor: default; }
+        .sleep-value { min-width: 92px; text-align: center; font-weight: 600; }
         .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; margin-right: -8px; padding-right: 8px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; }
         .ep { position: relative; height: 38px; border-radius: var(--ep-radius); background: var(--ep-bg); border: var(--ep-border); font-variant-numeric: tabular-nums; }
@@ -400,7 +434,7 @@
         .spinner { pointer-events: none; }
         .buffering .center { visibility: hidden; }
         .loading .center, .loading .bottom, .loading .pip { display: none; }
-        .start .jump, .start .chrome .center button:not(.big), .start .bottom .track, .start .vol, .start .clock, .start .pip, .start [data-act="settings"], .start [data-act="full"] { display: none; }
+        .start .jump, .start .chrome .center button:not(.big), .start .bottom .track, .start .vol, .start .clock, .start .pip, .start [data-act="clips"], .start [data-act="settings"], .start [data-act="full"] { display: none; }
         /* С открытой панелью управлению остаётся около 60% ширины: подписи кнопок не помещаются раньше */
         @container (max-width: 1040px) { .with-panel .label { display: none; } }
         @container (max-width: 620px) { .label { display: none; } .center { gap: 18px; } .head { left: 14px; top: 12px; } .bottom { left: 14px; right: 14px; } }
@@ -413,6 +447,7 @@
         .bar > [data-act="episodes"] { order: var(--ord-episodes, 0); }
         .bar > [data-act="voices"] { order: var(--ord-voices, 0); }
         .bar > [data-act="players"] { order: var(--ord-players, 0); }
+        .bar > [data-act="clips"] { order: var(--ord-clips, 0); }
         .bar > [data-act="settings"] { order: var(--ord-settings, 0); }
         .bar > [data-act="full"] { order: var(--ord-full, 0); }
 
@@ -487,7 +522,7 @@
         .root[data-thumb="always"] { --thumb-scale: 1; }
         .root[data-hide~="skip"] .bar > .jump, .root[data-hide~="clock"] .bar > .clock, .root[data-hide~="vol"] .bar > .vol,
         .root[data-hide~="episodes"] .bar > [data-act="episodes"], .root[data-hide~="voices"] .bar > [data-act="voices"],
-        .root[data-hide~="players"] .bar > [data-act="players"], .root[data-hide~="full"] .bar > [data-act="full"], .root[data-hide~="pip"] .pip { display: none !important; }
+        .root[data-hide~="players"] .bar > [data-act="players"], .root[data-hide~="clips"] .bar > [data-act="clips"], .root[data-hide~="full"] .bar > [data-act="full"], .root[data-hide~="pip"] .pip { display: none !important; }
 
         /* ---------- Тихий: тонкие линии и обводки вместо заливок ---------- */
         .root[data-skin="minimal"] {
@@ -618,6 +653,27 @@
         .root[data-skin="islands"].with-panel .clock { display: none; }
         @container (max-width: 900px) { .root[data-skin="islands"].with-panel { --btn-pad: 0 7px; --bar-gap: 4px; } }
         @container (max-width: 620px) { .root[data-skin="islands"] { --btn-pad: 0 9px; --bar-gap: 6px; } .root[data-skin="islands"] .clock { padding: 0 10px; } }
+
+        /* Узкий плеер: девять кнопок на парящих панелях и плашках помещаются только с тесными отступами и без времени */
+        @container (max-width: 620px) {
+            .root[data-skin="glass"], .root[data-skin="cinema"], .root[data-bar="floating"], .root[data-bar="capsule"] { --btn-pad: 0 4px; --bar-gap: 8px; --bottom-pad: 4px 10px 6px; }
+            .root[data-skin="islands"], .root[data-bar="plates"] { --btn-pad: 0 6px; --bar-gap: 4px; }
+            .root[data-skin="glass"] .bar > .clock, .root[data-skin="cinema"] .bar > .clock, .root[data-skin="islands"] .bar > .clock,
+            .root[data-bar="floating"] .bar > .clock, .root[data-bar="capsule"] .bar > .clock, .root[data-bar="plates"] .bar > .clock { display: none; }
+        }
+
+        /* ---------- «Окошко» у кнопки вместо панели сбоку: высота по содержимому, место считает placeWindow ---------- */
+        .root[data-windows="popup"] .panel { top: auto; padding: 12px 14px; border: 1px solid rgba(255,255,255,.14); border-radius: var(--pop-radius, 12px); box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+        .root[data-windows="popup"] .panel .scroll { flex: 0 1 auto; }
+        .root[data-windows="popup"] .panel h3 { margin-bottom: 8px; }
+        /* Кнопка «Выключить таймер» держит своё место: иначе окошко подрастает и «+» уезжает из-под мыши */
+        .root[data-windows="popup"] .sleep-off[hidden] { display: flex; visibility: hidden; }
+        .root[data-windows="popup"][data-skin="minimal"] { --pop-radius: 0; }
+        .root[data-windows="popup"][data-skin="glass"], .root[data-windows="popup"][data-skin="islands"] { --pop-radius: 18px; }
+        .root[data-windows="popup"][data-panel="floating"] { --pop-radius: var(--plate-radius); }
+        /* Рядом с окошком в небольшом плеере лисе самой места нет: остаётся подсказка */
+        .guide.slim { bottom: 48px; }
+        .guide.slim .fox { display: none; }
     `;
 
     const TEMPLATE = `
@@ -651,6 +707,7 @@
                         <button data-act="episodes">${icon('list')}<span class="label">Серии</span></button>
                         <button data-act="voices">${icon('mic')}<span class="label">Озвучка</span></button>
                         <button data-act="players">${icon('screen')}<span class="label">Плеер</span></button>
+                        <button data-act="clips" title="Клипы и кадры (бета)">${icon('scissors')}<span class="label">Клипы</span><i class="beta">бета</i></button>
                         <button data-act="settings" aria-label="Настройки">${icon('gear')}</button>
                         <button data-act="full" aria-label="На весь экран">${icon('full')}</button>
                     </div>
@@ -665,7 +722,57 @@
             <div class="panel" role="dialog"></div>
         </div>`;
 
-    const api = { MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, paintSkin, icon, STYLE, TEMPLATE };
+    // Ширина окошка под содержимое: сетке серий нужно больше, списку плееров меньше
+    const WINDOW_W = { episodes: 340, voices: 300, players: 240, clips: 260, settings: 300 };
+
+    /**
+     * Расставляет открытую панель name (null — закрыта). Классический вид — панель во всю высоту, управление сдвигается.
+     * «Окошко» — небольшое окно над своей кнопкой: управление остаётся на месте, лиса и «Пропустить» уходят левее
+     */
+    function placeWindow(rootEl, name) {
+        const panel = rootEl.querySelector('.panel');
+        const guide = rootEl.querySelector('.guide');
+        const skips = [...rootEl.querySelectorAll('#ag-smart-skip, #ag-skip-undo')];
+        const popup = !!name && rootEl.dataset.windows === 'popup';
+        rootEl.classList.toggle('with-panel', !!name && !popup);
+        if (!popup) {
+            panel.style.width = panel.style.right = panel.style.bottom = panel.style.maxHeight = guide.style.maxWidth = '';
+            guide.classList.remove('slim');
+            for (const b of skips) b.style.right = '';
+            return;
+        }
+        const box = rootEl.getBoundingClientRect();
+        // Превью на странице настроек уменьшено целиком: считаем в размерах самой оболочки
+        const scale = rootEl.offsetWidth && box.width ? box.width / rootEl.offsetWidth : 1;
+        const width = box.width / scale;
+        const height = box.height / scale;
+        const large = rootEl.dataset.size === 'large' ? 1.15 : 1;
+        let w = Math.max(0, Math.min(Math.round((WINDOW_W[name] || 280) * large), width - 16));
+        // В низком плеере окошко опускается до ряда кнопок и накрывает шкалу: иначе меню не помещается целиком
+        const bar = rootEl.querySelector(height < 340 ? '.bar' : '.bottom').getBoundingClientRect();
+        const bottom = bar.height ? Math.round((box.bottom - bar.top) / scale) + 8 : 80;
+        const button = rootEl.querySelector(`[data-act="${name}"]`)?.getBoundingClientRect();
+        // Спрятанная кнопка не занимает места: тогда окошко у правого края
+        const wanted = button && button.width ? (box.right - button.left - button.width / 2) / scale - w / 2 : 16;
+        let right = Math.round(Math.max(8, Math.min(wanted, width - w - 8)));
+        // Подсказке лисы рядом нужно хотя бы 220 px: в узком плеере окно ужимается и уходит к краю
+        if (!guide.hidden && width - right - w - 24 < 220) {
+            w = Math.round(Math.max(0, Math.min(w, width - 260)));
+            right = 8;
+        }
+        const maxHeight = Math.max(0, Math.round(height) - bottom - 8);
+        panel.style.width = `${w}px`;
+        panel.style.right = `${right}px`;
+        panel.style.bottom = `${bottom}px`;
+        panel.style.maxHeight = `${maxHeight}px`;
+        if (parseFloat(panel.style.minHeight) > maxHeight) panel.style.minHeight = `${maxHeight}px`;
+        const free = Math.max(0, Math.round(width) - right - w - 24);
+        guide.style.maxWidth = `${free}px`;
+        guide.classList.toggle('slim', free < 300);
+        for (const b of skips) b.style.right = `${right + w + 12}px`;
+    }
+
+    const api = { placeWindow, MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, paintSkin, icon, STYLE, TEMPLATE };
     root.AgShellView = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

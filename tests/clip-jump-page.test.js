@@ -30,7 +30,7 @@ function start(t, html, url, kept) {
     w.Element.prototype.scrollIntoView = function () { revealed.push(this.className); };
     w.scrollTo = () => {};
     w.chrome.runtime.onMessage.addListener = (fn) => { listener = fn; };
-    for (const file of ['modules/site-selectors.js', 'modules/shared/diag.js', 'modules/shared/episode-switch.js']) w.eval(read(file));
+    for (const file of ['modules/site-selectors.js', 'modules/shared/diag.js', 'modules/shared/episode-switch.js', 'modules/shared/moment-link.js']) w.eval(read(file));
     w.eval(isValidOriginSource().code);
     w.eval(read('features/player-bridge.js'));
     w.AgNativeFs.request = async () => false;
@@ -66,6 +66,8 @@ function start(t, html, url, kept) {
     }));
     return {
         stored: () => w.sessionStorage.getItem('ag_clip_jump'),
+        url: () => w.location.href,
+        provider,
         go, jump, addFrame, revealed, hide: (v) => { hidden = v; },
         cover: () => /Открываем серию/.test(doc.body.textContent),
         note: () => /Откройте серию/.test(doc.body.textContent),
@@ -173,4 +175,44 @@ test('Озвучка клипа остаётся после перезагруз
     };
     assert.equal(await load(null), 'AniLibria.TV');
     assert.equal(await load('РуАниме / DEEP'), 'РуАниме / DEEP');
+});
+
+test('Страница открыта по ссылке на момент: переход начинается сам, а метка из адреса убирается', async (t) => {
+    const page = start(t, ANIMEGO, `https://animego.me${PATH}?from=1#animeplus=1&ep=2&t=600-630&voice=AniDUB`);
+    assert.equal(page.cover(), true);
+    assert.equal(page.url(), `https://animego.me${PATH}?from=1`);
+    page.go(3);
+    const frame = page.addFrame();
+    for (let i = 0; i < 8; i++) { page.go(0.25); await new Promise(r => setImmediate(r)); }
+    const seek = frame.got.find(m => m.type === 'AG_CLIP_SEEK');
+    assert.deepEqual([seek.episode, seek.time, seek.end, seek.voice, seek.path], ['2', 600, 630, 'AniDUB', PATH]);
+});
+
+test('Обычный якорь страницы перехода не запускает и остаётся на месте', (t) => {
+    const page = start(t, ANIMEGO, `https://animego.me${PATH}#comments`);
+    assert.equal(page.cover(), false);
+    assert.equal(page.url(), `https://animego.me${PATH}#comments`);
+});
+
+test('Озвучка из списка самого сайта переключается до перемотки, и нажатие, которое сайт пропустил, повторяется', async (t) => {
+    const page = start(t, ANIMEGO, `https://animego.me${PATH}#animeplus=1&ep=2&t=600-630&voice=AnimeVost`);
+    const picks = [];
+    page.provider.getShellSite = async () => ({ voices: [{ index: 0, title: 'AniDUB', selected: picks.length < 2 }, { index: 1, title: 'AnimeVost', selected: picks.length >= 2 }] });
+    page.provider.shellPick = async (kind, index) => { picks.push([kind, index]); };
+    const frame = page.addFrame();
+    const run = async (seconds) => { for (let i = 0; i < seconds * 4; i++) { page.go(0.25); await new Promise(r => setImmediate(r)); } };
+    const seeks = () => frame.got.filter(m => m.type === 'AG_CLIP_SEEK').length;
+    await run(3);
+    assert.deepEqual(picks, [['voices', 1]]);
+    assert.equal(seeks(), 0);
+    await run(8);
+    assert.deepEqual(picks, [['voices', 1], ['voices', 1]]);
+    assert.ok(seeks() > 0);
+});
+
+test('Нужной озвучки на сайте нет: момент открывается с той, что есть', async (t) => {
+    const page = start(t, ANIMEGO, `https://animego.me${PATH}#animeplus=1&ep=2&t=600&voice=NoSuch`);
+    const frame = page.addFrame();
+    for (let i = 0; i < 16; i++) { page.go(0.25); await new Promise(r => setImmediate(r)); }
+    assert.ok(frame.got.some(m => m.type === 'AG_CLIP_SEEK'));
 });

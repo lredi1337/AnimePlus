@@ -64,8 +64,8 @@ html[data-look="magazine"] .brand { align-items: baseline; font-family: Literata
 html[data-look="magazine"] .brand img { display: none; }
 html[data-look="magazine"] .brand span { font: 800 30px/1 Unbounded, sans-serif; letter-spacing: -.05em; }
 html[data-look="magazine"] label { border-width: 0 0 1px; background: none; padding: 8px 0; font-style: italic; }
-html[data-look="magazine"] #shelf { font: 600 13px Unbounded, sans-serif; }
-html[data-look="magazine"] #shelf i { display: none; }
+html[data-look="magazine"] :is(#shelf,#diaryLink) { font: 600 13px Unbounded, sans-serif; }
+html[data-look="magazine"] :is(#shelf,#diaryLink) i { display: none; }
 html[data-look="magazine"] .settings { border: 0; background: none; padding: 4px; }
 html[data-look="magazine"] h2 { font-size: 22px; font-weight: 800; }
 html[data-look="magazine"] strong, html[data-look="magazine"] #release { font: 600 11px Unbounded, sans-serif; letter-spacing: .14em; color: var(--ap-accent); text-transform: uppercase; }
@@ -147,9 +147,9 @@ html[data-look="magazine"] #sources a:hover { color: var(--ap-accent); filter: n
 /* ===== Манга: страница из панелей, облачко с названием, взрыв вместо кнопки ===== */
 html[data-look="manga"] .brand { padding: 8px 14px; background: var(--ap-text); color: var(--ap-bg); transform: rotate(-2deg); box-shadow: 5px 5px 0 var(--ap-accent); text-transform: uppercase; font-weight: 900; }
 html[data-look="manga"] .brand span { color: var(--ap-bg); font-weight: 900; }
-html[data-look="manga"] label, html[data-look="manga"] #shelf, html[data-look="manga"] .settings { background: var(--ap-bg); }
+html[data-look="manga"] label, html[data-look="manga"] :is(#shelf,#diaryLink), html[data-look="manga"] .settings { background: var(--ap-bg); }
 html[data-look="manga"] label { box-shadow: 4px 4px 0 var(--ap-text); }
-html[data-look="manga"] #shelf { padding: 11px 14px; border: 3px solid var(--ap-text); font-weight: 700; text-transform: uppercase; font-size: 14px; }
+html[data-look="manga"] :is(#shelf,#diaryLink) { padding: 11px 14px; border: 3px solid var(--ap-text); font-weight: 700; text-transform: uppercase; font-size: 14px; }
 html[data-look="manga"] h2 { display: inline-block; padding: 5px 14px; background: var(--ap-text); color: var(--ap-bg); font-size: 20px; transform: rotate(-1deg); }
 html[data-look="manga"] #library h1 { display: inline-block; padding: 8px 18px; background: var(--ap-text); color: var(--ap-bg); box-shadow: 6px 6px 0 var(--ap-accent); transform: rotate(-1.5deg); font-size: clamp(28px, 4vw, 44px); }
 html[data-look="manga"] .cover { border: 4px solid var(--ap-text); background: var(--ap-raised); transition: transform .15s, box-shadow .15s; }
@@ -276,8 +276,8 @@ html[data-look="arcade"][data-theme="light"]::after { display: none; }
 html[data-look="arcade"][data-theme="light"] .brand span, html[data-look="arcade"][data-theme="light"] dialog h2, html[data-look="arcade"][data-theme="light"] .hero h1 { text-shadow: none; }
 html[data-look="arcade"][data-theme="light"] label { box-shadow: none; }
 /* ===== Плитки: вся главная — одна сетка, у каждого тайтла свой оттенок ===== */
-html[data-look="bento"] label, html[data-look="bento"] .settings, html[data-look="bento"] #shelf { border-color: transparent; border-radius: 999px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
-html[data-look="bento"] #shelf { padding: 12px 18px; font-weight: 600; }
+html[data-look="bento"] label, html[data-look="bento"] .settings, html[data-look="bento"] :is(#shelf,#diaryLink) { border-color: transparent; border-radius: 999px; background: var(--ap-surface); box-shadow: 0 1px 2px rgba(20, 24, 40, .06); }
+html[data-look="bento"] :is(#shelf,#diaryLink) { padding: 12px 18px; font-weight: 600; }
 html[data-look="bento"] .settings { border-radius: 50%; }
 html[data-look="bento"] .brand span { font-size: 22px; }
 html[data-look="bento"] h2 { font-size: 20px; font-weight: 800; }
@@ -387,7 +387,7 @@ html[data-look] .results-head #title {line-height:1.3}
 html[data-look] #library h1 {overflow-wrap:anywhere}
 html[data-look] .hub-bar button:hover,html[data-look] .hub-bar button:focus-visible {background:var(--ap-raised);filter:none}
 html[data-look="cinema"] .hub-bar {border:0;border-top:1px solid var(--ap-line);margin-bottom:12px}
-html[data-look="cinema"] .hub-bar i,html[data-look="cinema"] #shelf i {color:var(--ap-warning)}
+html[data-look="cinema"] .hub-bar i,html[data-look="cinema"] :is(#shelf,#diaryLink) i {color:var(--ap-warning)}
 html[data-look="cinema"] #start .hero #action {font-weight:700;padding:13px 25px;background:#c92132;color:white}
 html[data-look="cinema"] #lastLibrary {border-radius:24px}
 html[data-look="cinema"] #art {z-index:0}
@@ -400,7 +400,7 @@ html[data-look="magazine"] .hub-bar i {color:var(--ap-accent)}
 html[data-look="manga"] .hub-bar {border-block:2px solid var(--ap-text);background:var(--ap-bg)}
 html[data-look="manga"] #hubBody .hub-row {border:2px solid var(--ap-text);box-shadow:2px 2px var(--ap-text)}
 html[data-look="arcade"] .hub-bar {border-color:var(--ap-line-strong);background:var(--ap-surface);border-radius:10px;padding-inline:8px}
-html[data-look="arcade"] .hub-bar i,html[data-look="arcade"] #shelf i {color:var(--ap-success)}
+html[data-look="arcade"] .hub-bar i,html[data-look="arcade"] :is(#shelf,#diaryLink) i {color:var(--ap-success)}
 html[data-look="arcade"] #start #action {font:800 17px/1.3 "Exo 2",sans-serif}
 html[data-look="arcade"] #hubBody a {color:var(--ap-success)}
 html[data-look="bento"] .hub-bar {border:none;background:var(--ap-surface);padding:6px 8px;border-radius:16px}
@@ -441,7 +441,7 @@ html[data-look="bento"] #homeToggle {background:var(--ap-raised)}
 @media(max-width:950px){
  html[data-look] header {gap:13px;padding:15px 0;align-items:center}
  html[data-look] header label {min-width:0;width:32%;height:39px;padding-inline:11px}
- html[data-look] header #shelf {padding:9px 10px;font-size:14px}
+ html[data-look] header :is(#shelf,#diaryLink) {padding:9px 10px;font-size:14px}
  html[data-look] header .brand {padding:0;font-size:17px}
  html[data-look="manga"] header .brand {padding:6px 8px}
  html[data-look="magazine"] header .brand span {font-size:23px}
@@ -478,8 +478,8 @@ html[data-look="bento"] #homeToggle {background:var(--ap-raised)}
  html[data-look] header .brand span {font-size:16px}
  html[data-look] header .brand img {width:25px}
  html[data-look="arcade"] header .brand span {font-size:11px}
- html[data-look] header #shelf {font-size:13px;padding:7px 6px}
- html[data-look] header #shelf i {display:none}
+ html[data-look] header :is(#shelf,#diaryLink) {font-size:13px;padding:7px 6px}
+ html[data-look] header :is(#shelf,#diaryLink) i {display:none}
  html[data-look] .hub-bar {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 0}
  html[data-look] .hub-bar button {justify-content:center;gap:4px;padding:7px 2px;font-size:12px}
  html[data-look] .hub-bar [data-hub=help] {grid-column:span 2;justify-self:start;padding-inline:8px}

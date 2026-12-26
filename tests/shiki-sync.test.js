@@ -118,6 +118,68 @@ test('Shikimori отказал навсегда (не вошли в аккаун
     assert.equal(t.local.shiki_sync_queue, undefined);
 });
 
+// ---------- Токен истёк, а обновить его сейчас нельзя ----------
+
+/** Токен 'old' истёк. Shikimori принимает только 'fresh', а выдаёт его сервер входа: auth() решает, что он ответит */
+function expiredSession({ auth }) {
+    const server = rateServer();
+    const calls = { auth: 0 };
+    const t = loadBg({
+        store: { shiki_access_token: 'old', shiki_refresh_token: 'r1', shiki_token_expires_at: 1 },
+        route: (url, options = {}) => {
+            if (url.startsWith('https://worker.test')) {
+                calls.auth++;
+                return auth();
+            }
+            if (url.includes('user_rates') && options.headers?.Authorization !== 'Bearer fresh') return json({ error: 'invalid_token' }, 401);
+            return server.route(url, options);
+        }
+    });
+    return { ...t, server, calls };
+}
+
+const newTokens = () => json({ access_token: 'fresh', refresh_token: 'r2', expires_in: 86400 });
+
+for (const [name, failure] of [
+    ['не отвечает', () => { throw new TypeError('Failed to fetch'); }],
+    ['не дозвался Shikimori', () => json({ error: 'shikimori_unreachable' }, 502)]
+]) {
+    test(`токен истёк, сервер входа ${name}: серия ждёт в очереди, вход не считается сломанным`, async () => {
+        let down = true;
+        const t = expiredSession({ auth: () => (down ? failure() : newTokens()) });
+        const res = await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
+        assert.equal(res.queued, true);
+        assert.equal(t.local.shiki_sync_queue['1:21'].episode, 5);
+        assert.notEqual(t.local.shiki_auth_error, true, 'повторный вход тут не поможет: просить о нём незачем');
+
+        down = false;
+        await t.ctx.flushShikiSyncQueue();
+        assert.deepEqual(t.server.saved, [{ id: 21, episodes: 5 }]);
+        assert.deepEqual(Object.keys(t.local.shiki_sync_queue), []);
+    });
+}
+
+test('Shikimori отклонил обновление токена: серия уходит после нового входа, а до него сервер не дёргают', async () => {
+    const t = expiredSession({ auth: () => json({ error: 'invalid_grant' }, 400) });
+    const res = await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
+    assert.equal(res.queued, true);
+    assert.equal(t.local.shiki_auth_error, true);
+
+    const before = t.calls.auth;
+    await t.ctx.flushShikiSyncQueue();
+    assert.equal(t.calls.auth, before);
+
+    await t.ctx.saveShikiAuth({ shiki_access_token: 'fresh', shiki_refresh_token: 'r2', shiki_token_expires_at: 9999999999, shiki_auth_error: false });
+    await t.ctx.flushShikiSyncQueue();
+    assert.deepEqual(t.server.saved, [{ id: 21, episodes: 5 }]);
+});
+
+test('Shikimori не принимает и только что выданный токен: расширение просит войти заново', async () => {
+    const t = expiredSession({ auth: () => json({ access_token: 'bad', refresh_token: 'r2', expires_in: 86400 }) });
+    await t.ctx.syncShikiProgress({ shikimoriId: 21, episode: 5, status: 'watching' });
+    assert.equal(t.local.shiki_auth_error, true);
+});
+
 test('список Shikimori не прочитан: новая запись не создаётся поверх существующей', async () => {
     const posts = [];
     const route = (url, options = {}) => {

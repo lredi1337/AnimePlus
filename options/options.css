@@ -409,6 +409,7 @@ a.btn {
 .btn.ghost:hover { background: var(--ap-hover); border-color: var(--ap-line-strong); }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#backupAsk, #backupStatus { margin-top: 16px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 
@@ -491,7 +492,7 @@ a.btn {
 .skin-create .hint { margin: 0; }
 
 /* Во время правки список тем убран, превью и ручки стоят рядом: превью прилипает и всегда на виду */
-.card.editing .skins, .card.editing .skin-create, .card.editing .skin-actions, .card.editing .stage-hint { display: none; }
+.card.editing .skins, .card.editing .skin-create, .card.editing .skin-actions, .card.editing .stage-hint, .card.editing .win-pick, .card.editing .win-pick + .list-head { display: none; }
 .card.editing .skin-work { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; gap: 20px; margin-top: 0; }
 .card.editing .skin-stage { position: sticky; top: 16px; }
 

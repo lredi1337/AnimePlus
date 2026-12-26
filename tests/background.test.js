@@ -156,11 +156,45 @@ test('неделя расписания: серии со сведениями о
 
     // Серия вышла: календарь отдаёт уже следующую, через неделю
     calendar = [entry(1, 7, today + 7 * 864e5)];
-    const graphqlCalls = seen.fetched.filter(f => f.url.includes('/api/graphql')).length;
+    const graphqlCalls = seen.fetched.filter(f => f.url.includes('/api/graphql') && !f.options.body.includes('releasedOn')).length;
     const { getWeekSchedule } = loadBackground({ routes: { '/api/calendar': () => calendar, '/api/graphql': gql }, store: local }).context;
     const second = plain(await getWeekSchedule());
     assert.deepEqual(second.entries.map(e => [e.id, e.ep]), [[1, 6]], '6-я серия осталась в своём дне');
     assert.equal(graphqlCalls, 1, 'сведения о тайтлах запрашиваются одним запросом на всю неделю');
+});
+
+test('неделя расписания: вышедшие целиком в этом сезоне остаются, хотя в календаре их уже нет', async () => {
+    const d = new Date();
+    const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const todayDate = iso(d);
+    const lastSeason = iso(new Date(d.getFullYear(), d.getMonth() - d.getMonth() % 3, -20));
+    const anime = (id, extra = {}) => ({ id: String(id), name: `Name ${id}`, russian: `Рус ${id}`, kind: 'tv', status: 'released', episodes: 12, episodesAired: 12, duration: 24, rating: 'pg_13', score: 7, airedOn: { date: '2024-01-01' }, releasedOn: { date: todayDate }, poster: { mainUrl: `https://shikimori.io/m/${id}.webp` }, genres: [], japanese: 'かな', ...extra });
+    let network = true;
+    const gql = (url, options) => {
+        const { query } = JSON.parse(options.body);
+        if (!network) return { errors: ['нет сети'] };
+        if (query.includes('season:')) return { data: { animes: [anime(1), anime(2, { releasedOn: { date: lastSeason } }), anime(3, { episodes: 1, episodesAired: 1 })] } };
+        // Долгий сериал начался много сезонов назад: в сезонной выборке его нет, но расписание его помнит
+        return { data: { animes: [anime(9, { episodes: 100, episodesAired: 100 })] } };
+    };
+    const store = { ag_schedule_seen: { 9: [{ ep: 100, at: Date.now() - 1000 }] } };
+    const first = loadBackground({ routes: { '/api/calendar': () => [], '/api/graphql': gql }, store });
+    const week = plain((await first.send({ action: 'get_week_schedule' })).response);
+    assert.deepEqual(week.entries.map(e => e.id).sort(), [1, 9]);
+    const one = week.entries.find(e => e.id === 1);
+    assert.deepEqual([one.ep, one.done, one.day, one.russian, one.kind, one.poster], [12, true, (d.getDay() + 6) % 7, 'Рус 1', 'TV', 'https://shikimori.io/m/1.webp']);
+    const queries = () => first.seen.fetched.filter(f => f.url.includes('/api/graphql') && f.options.body.includes('releasedOn')).length;
+    const asked = queries();
+
+    // Повторное открытие не ходит в сеть заново
+    await first.send({ action: 'get_week_schedule' });
+    assert.equal(queries(), asked);
+
+    // Кэш устарел, а Shikimori не отвечает: показываем то, что уже знаем
+    first.local.ag_schedule_finished.at = 0;
+    network = false;
+    const again = plain((await first.send({ action: 'get_week_schedule' })).response);
+    assert.ok(again.entries.some(e => e.id === 1));
 });
 
 test('неделя расписания: сеть не ответила — серии из памяти, без памяти честное «не загружено»', async () => {
@@ -241,6 +275,8 @@ test('простые действия: настройки и закрытие в
     const { send, seen } = loadBackground();
     await send({ action: 'open_settings' });
     assert.equal(seen.options, 1);
+    await send({ action: 'open_moments' }, fromTab(42));
+    assert.ok(seen.created.at(-1).endsWith('/moments/index.html'));
     await send({ action: 'close_current_tab' }, fromTab(42));
     assert.deepEqual([...seen.removed], [42]);
 });
@@ -370,6 +406,18 @@ test('Completed episode is separate from resume and survives missing Shikimori l
     assert.deepEqual(Object.keys(local.ag_finished_episodes_v1),['42#3']);
 });
 
+test('дневник: серии из вкладки записываются по очереди, убрать может только страница расширения', async () => {
+    const { send, local } = loadBackground();
+    const item = (episode) => ({ id: 42, episode, russian: 'Тайтл', url: 'https://animego.me/anime/x', seconds: 1420 });
+    await Promise.all(['1', '2', '3'].map(e => send({ action: 'diary_add', item: item(e) })));
+    assert.deepEqual(plain(local.ag_diary_v1.log.map(r => r.ep)).sort(), ['1', '2', '3']);
+    const stamps = plain(local.ag_diary_v1.log.map(r => r.ts));
+    assert.equal((await send({ action: 'diary_remove', key: 'id:42', stamps })).response.reason, 'forbidden');
+    assert.equal(local.ag_diary_v1.log.length, 3);
+    await send({ action: 'diary_remove', key: 'id:42', stamps }, EXT_PAGE);
+    assert.equal(local.ag_diary_v1.log.length, 0);
+});
+
 test('History keeps seasons with the same title and merges string and numeric IDs',async()=>{
     const {send,local}=loadBackground();
     for(const id of [11,12,'11']) await send({action:'add_watch_history',item:{id,russian:'Один тайтл',url:'https://animego.me/anime/'+id}});
@@ -425,6 +473,31 @@ test('Клип открывает коллекцию для нужного ка�
     assert.equal(session['clip:'+token].pageUrl,undefined);
     assert.equal(session['clip:'+token].source,sender.url);
     assert.equal((await send({action:'collect_clip',token:'bad'},sender)).response.success,false);
+});
+
+test('Скриншот сохраняется в коллекцию с названием и серией от самой страницы',async()=>{
+    const {context,send,seen}=loadBackground();
+    const sender={...fromTab(),frameId:9};
+    sender.tab.url=sender.url+'?temporary=1';
+    context.chrome.tabs.sendMessage=async()=>({title:'Тест',episode:'7',siteId:'animego'});
+    const taken=[];
+    Object.assign(context,{Blob,atob,crypto});
+    context.MomentStore.saveShot=async(m,blob)=>{taken.push([plain(m),blob.size,blob.type]);return 'local';};
+    const message={action:'save_shot',data:'UE5H',time:754.6,episode:'7',season:'2',voice:'Dream Cast',title:'Подмена'};
+    const result=await send(message,sender);
+    assert.deepEqual(plain(result.response),{success:true,place:'local'});
+    const [record,size,type]=taken[0];
+    assert.deepEqual([record.kind,record.title,record.episode,record.site,record.source,record.start,record.end,record.season,record.voice],
+        ['shot','Тест','7','animego',sender.url,754.6,754.6,'2','Dream Cast']);
+    assert.equal(size,3);
+    assert.equal(record.bytes,3);
+    assert.equal(type,'image/png');
+    assert.match(record.id,/^[a-f0-9-]{36}$/);
+    // Новая вкладка не открывается: зритель остаётся в серии
+    assert.equal(seen.created.length,0);
+    assert.equal((await send({...message,data:''},sender)).response.success,false);
+    assert.equal((await send({...message,time:-1},sender)).response.success,false);
+    assert.equal(taken.length,1);
 });
 
 test('Шкала клипов получает тайтл с верхней страницы, а не из сообщения плеера',async()=>{

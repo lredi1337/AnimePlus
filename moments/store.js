@@ -22,10 +22,12 @@
     const get = (store,key)=>transaction([store],'readonly',tx=>tx.objectStore(store).get(key));
     const config = value=>transaction(['config'],'readwrite',tx=>tx.objectStore('config').put(value,'storage'));
     const localList = ()=>transaction(['records'],'readonly',tx=>tx.objectStore('records').getAll());
+    // Скриншот (kind: 'shot') — такой же момент, только это картинка и конец совпадает с началом
+    const fileOf = m=>m.kind==='shot'?'shot.png':'clip.mp4';
     function validate(m) {
         if (m?.version!==1 || !/^[a-f0-9-]{36}$/.test(m.id) || typeof m.title!=='string' || !m.title ||
             typeof m.episode!=='string' || !m.episode || !Number.isFinite(m.start) || m.start<0 ||
-            !Number.isFinite(m.end) || m.end<=m.start || m.end-m.start>60.01 ||
+            !Number.isFinite(m.end) || (m.kind==='shot'?m.end!==m.start:m.end<=m.start) || m.end-m.start>60.01 ||
             !Number.isSafeInteger(m.bytes) || m.bytes<=0 || m.bytes>96*1024*1024 ||
             !Number.isFinite(m.created)) throw new Error('Invalid clip');
         return m;
@@ -79,7 +81,7 @@
             dir = await target.dir.getDirectoryHandle(name,{create:true});
             unfinished.set(blob,{dir,id:m.id});
         }
-        await ensureFile(dir,'clip.mp4',blob);
+        await ensureFile(dir,fileOf(m),blob);
         // Commit marker last. Incomplete folders are ignored on reconnect.
         await ensureFile(dir,'moment.json',new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));
         unfinished.delete(blob);
@@ -94,7 +96,7 @@
                 info = await (await dir.getFileHandle('moment.json')).getFile();
                 if (info.size>65536) throw new Error('Invalid metadata');
                 const m = validate(JSON.parse(await info.text()));
-                const file = await dir.getFileHandle('clip.mp4');
+                const file = await dir.getFileHandle(fileOf(m));
                 const video=await file.getFile();
                 if (video.size!==m.bytes) throw new Error('Invalid file');
                 return {m,file,dir,modified:video.lastModified};
@@ -140,7 +142,7 @@
         return globalThis.navigator?.locks ? navigator.locks.request('moment-'+m.id,change) : change();
     }
     // Video stays in its original location. Only timings are indexed for the player.
-    const compact=({id,site,title,episode,season,start,end})=>({id,site,title,episode,season,start,end});
+    const compact=({id,site,title,episode,season,start,end,kind})=>({id,site,title,episode,season,start,end,...kind&&{kind}});
     const lock=fn=>globalThis.navigator?.locks ? navigator.locks.request('ag-clip-index',fn) : fn();
     const notify=async()=>{
         try { await globalThis.chrome?.storage?.local?.set({ag_clips_revision:crypto.randomUUID()}); }
@@ -181,8 +183,37 @@
         return items.filter(m=>m.site===identity.site && norm(m.title)===norm(identity.title) &&
             String(m.episode)===String(identity.episode) &&
             (!m.season||!identity.season||norm(m.season)===norm(identity.season)) &&
-            Number.isFinite(m.start)&&Number.isFinite(m.end)&&m.start>=0&&m.end>m.start&&m.end-m.start<=60.01)
-            .map(({start,end})=>({start,end})).sort((a,b)=>a.start-b.start);
+            Number.isFinite(m.start)&&Number.isFinite(m.end)&&m.start>=0&&
+            (m.kind==='shot'?m.end===m.start:m.end>m.start)&&m.end-m.start<=60.01)
+            .map(({start,end,kind})=>({start,end,...kind&&{kind}})).sort((a,b)=>a.start-b.start);
+    }
+    // Скриншот снимают, не уходя из серии: он сохраняется сам. Пока место хранения не выбрано или папка недоступна,
+    // лежит внутри Anime+ с пометкой toFolder, а «Мои клипы» переносят его в папку (flush)
+    async function saveShot(m,blob){
+        const chosen=await get('config','storage');
+        if(chosen?.mode==='local'){ await save(chosen,m,blob); return 'local'; }
+        if(chosen?.mode==='folder'){
+            try{
+                if(await chosen.dir.queryPermission({mode:'readwrite'})==='granted'){ await save(chosen,m,blob); return 'folder'; }
+            }catch{ /* диск отключён: сохраним внутри */ }
+        }
+        await save({mode:'local'},{...m,toFolder:true},blob);
+        return 'waiting';
+    }
+    async function flush(target){
+        if(target?.mode!=='folder')return;
+        const run=async()=>{
+            for(const m of await localList()){
+                if(!m.toFolder)continue;
+                try{
+                    const {toFolder:_,...clean}=m;
+                    await save(target,clean,await get('media',m.id));
+                    // Из внутреннего хранилища убираем только после того, как файл записан в папку
+                    await remove({m});
+                }catch{ /* не вышло: скриншот остаётся внутри Anime+ */ }
+            }
+        };
+        return globalThis.navigator?.locks?navigator.locks.request('ag-shot-flush',run):run();
     }
     async function ranges(identity){
         const items=await localList();
@@ -225,14 +256,14 @@
                 if(!await current.isSameEntry(dir))throw new Error('Changed');
                 const info=await (await current.getFileHandle('moment.json')).getFile();
                 if(info.size>65536 || !same(validate(JSON.parse(await info.text()))))throw new Error('Changed');
-                const video=await current.getFileHandle('clip.mp4');
+                const video=await current.getFileHandle(fileOf(m));
                 const blob=await video.getFile();
                 if(!await video.isSameEntry(file)||blob.size!==m.bytes ||
                     (row.modified!=null && row.modified!==blob.lastModified))throw new Error('Changed');
-                await current.removeEntry('clip.mp4');
+                await current.removeEntry(fileOf(m));
                 let warning='';
                 try{await current.removeEntry('moment.json');}
-                catch{warning='Видео удалено, но в папке остался файл moment.json.';}
+                catch{warning='Файл удалён, но в папке остался moment.json.';}
                 // Never remove unrelated files, even when the clip folder has extra content.
                 if(!warning){
                     try{await parent.removeEntry(dir.name,{recursive:false});}
@@ -252,5 +283,5 @@
         await notify();
         return warning;
     }
-    globalThis.MomentStore = {remove,matching,ranges,refreshFolder,update,get,config,localList,save,scan,validate,notify};
+    globalThis.MomentStore = {saveShot,flush,fileOf,remove,matching,ranges,refreshFolder,update,get,config,localList,save,scan,validate,notify};
 })();

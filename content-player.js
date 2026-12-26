@@ -172,13 +172,24 @@
     const AD_CHECK_EVERY_MS = 1000;
     const episodeEnd = globalThis.AgFrameEpisodeEnd.create({ player, minEpisodeSec: globalThis.AgFrameProgress.MIN_EPISODE_SEC });
     setInterval(episodeEnd.check, AD_CHECK_EVERY_MS);
+    // Таймер сна (modules/player/frame/sleep.js): действует, только когда следующая серия включается сама
+    const sleep = globalThis.AgFrameSleep.create({ storage: chrome.storage.local, onChanged: chrome.storage.onChanged });
+    const SLEEP_NOTE_MS = 6000;
+    // Последнюю по таймеру серию останавливаем за секунду до конца: поздний конец плеер успел бы отдать сайту
+    const SLEEP_STOP_SEC = 1;
+    const sleepStops = () => {
+        if (!settings.autoNext) return false;
+        const end = sleep.episodeEnded();
+        if (end.first) note('Таймер сна: следующую серию не включаю', SLEEP_NOTE_MS);
+        return end.stop;
+    };
 
     // Свои клавиши Kodik перематывает сам: без перехвата нажатие срабатывало дважды, а стрелки уводили на 10-20 секунд.
     // Поэтому слушаем раньше плеера и не отдаём ему ни нажатие, ни отпускание, ни повтор при удержании
     const interceptedKeys = new Set();
     const VOLUME_KEY_STEP = 0.05;
     const patchSettings = async (patch) => { settings = await window.agPatchSettings(patch); };
-    const note = (text) => { if (playerShell && playerShell.note) playerShell.note(text); };
+    const note = (text, ms) => { if (playerShell && playerShell.note) playerShell.note(text, ms); };
     const nextSpeed = (rate, dir) => {
         const speeds = window.AG_SPEEDS;
         // Ближайший шаг к нынешней скорости: плеер мог поставить свою, которой нет в списке
@@ -225,8 +236,25 @@
         // Только со страницы сайта: в самом кадре пробел обрабатывает оболочка
         pause: (v) => { if (v.paused) v.play().catch(() => {}); else v.pause(); },
         speedUp: (v) => setSpeed(v, nextSpeed(v.playbackRate, 1)),
-        speedDown: (v) => setSpeed(v, nextSpeed(v.playbackRate, -1))
+        speedDown: (v) => setSpeed(v, nextSpeed(v.playbackRate, -1)),
+        shot: (v) => snapshot.take(v)
     };
+    // Что подписать под моментом (клип, скриншот): название и серию фон берёт у страницы сам
+    const momentContext = () => ({
+        player: player.id,
+        episode: String(getLocalEpisodeData()?.current || ''),
+        voice: playerShell?.current('voices')?.title || '',
+        season: player.read('seasons').find(o => o.selected)?.label || ''
+    });
+    // Скриншот кадра (modules/player/frame/snapshot.js)
+    const snapshot = globalThis.AgFrameSnapshot.create({
+        note,
+        save: (shot) => {
+            const { episode, season, voice } = momentContext();
+            return chrome.runtime.sendMessage({ action: 'save_shot', ...shot, episode, season, voice });
+        }
+    });
+    globalThis.AgFrameSnapshot.current = snapshot;
     // Первым в кадре бывает пустой служебный элемент video: серия идёт в fp-engine
     const keyVideo = () => player.video() || document.querySelector('video');
     document.addEventListener('keydown', (e) => {
@@ -431,13 +459,14 @@
                 skipUi().skip.textContent = "Пропустить эндинг";
                 skipTarget = skipData.ed.end;
                 // Прыжок в самый конец завершил бы серию, и плеер сам ушёл бы дальше
-                if (v.duration && atLastOwnEpisode()) skipTarget = Math.min(skipTarget, v.duration - STOP_BEFORE_END_SEC);
+                if (v.duration && (atLastOwnEpisode() || (settings.autoNext && sleep.due()))) skipTarget = Math.min(skipTarget, v.duration - STOP_BEFORE_END_SEC);
             }
 
             currentSkipTarget = skipTarget;
 
             if (skipTarget) {
-                const manualOnly = kept || skipData[part].manual || settings[part === 'op' ? 'autoSkipOp' : 'autoSkipEd'] === false;
+                // Фрагмент из ссылки может лежать в опенинге: его пришли смотреть, а не пропускать
+                const manualOnly = inFragment(v) || kept || skipData[part].manual || settings[part === 'op' ? 'autoSkipOp' : 'autoSkipEd'] === false;
                 if (settings.autoSkip && !manualOnly) {
                     const startOfSong = skipData[part].start;
                     skipMemory.markSkipped(part, skipData[part]);
@@ -505,7 +534,7 @@
             reportEpisodeEnd();
 
             // Второй конец той же серии (другое видео кадра, свой обработчик плеера) отсечёт замок переключения
-            if (settings.autoNext) episodes.request('next', 'end');
+            if (settings.autoNext && !sleepStops()) episodes.request('next', 'end');
 
             setTimeout(() => {
                 isHandlingEnded = false;
@@ -527,12 +556,14 @@
         // Если авто-переход выключен в настройках, блокируем нативные timeupdate редиректы сайта.
         // Рекламу не держим: остановленный у конца ролик не пустил бы к серии
         v.addEventListener('timeupdate', () => {
-            if ((!settings.autoNext || (v.duration - v.currentTime <= 0.3 && atLastOwnEpisode())) && v.duration && (v.duration - v.currentTime <= 0.3) && !v.paused && episodeEnd.isEpisodeEnd(v)) {
+            const stopAt = settings.autoNext && sleep.due() ? SLEEP_STOP_SEC : 0.3;
+            if ((!settings.autoNext || sleep.due() || (v.duration - v.currentTime <= 0.3 && atLastOwnEpisode())) && v.duration && (v.duration - v.currentTime <= stopAt) && !v.paused && episodeEnd.isEpisodeEnd(v)) {
                 try {
                     v.pause();
                     v.currentTime = Math.max(0, v.duration - 0.1);
                 } catch (err) {}
                 reportEpisodeEnd();
+                sleepStops();
             }
         }, true);
     };
@@ -668,6 +699,26 @@
     const sound = globalThis.AgFrameSound.create({ getSettings: () => settings, adState: (v) => player.adState(v) });
     const MIN_EPISODE_SEC = globalThis.AgFrameProgress.MIN_EPISODE_SEC;
     let clipSeek;
+    // Отрезок из ссылки на момент: он проигрывается целиком и на конце останавливается. У скриншота это один кадр
+    let fragment = null;
+    const inFragment = (v) => !!fragment && fragment.v === v && v.currentSrc === fragment.src &&
+        v.currentTime >= fragment.from - 2 && v.currentTime < fragment.to + 3;
+    const stopAtFragmentEnd = (v, from, to) => {
+        fragment = { v, from, to, src: v.currentSrc };
+        const own = fragment;
+        const watch = () => {
+            // Зритель ушёл из отрезка (перемотал, сменил серию): дальше смотрим как обычно
+            const left = fragment !== own || !inFragment(v);
+            if (!left && v.currentTime < to) return;
+            v.removeEventListener('timeupdate', watch);
+            if (fragment === own) fragment = null;
+            if (left) return;
+            v.pause();
+            if (to === from) v.currentTime = from;
+            note(to === from ? 'Момент из ссылки' : 'Конец фрагмента');
+        };
+        v.addEventListener('timeupdate', watch);
+    };
     const jumping = () => clipSeek && Date.now() < clipSeek.deadline;
     globalThis.AgFrameProgress.start({
         player, isKodik, link, sound, audioSkip,
@@ -832,6 +883,7 @@
         }
         if (!v.paused && v.readyState >= 2) {
             state.done = true;
+            if (Number.isFinite(m.end) && m.end >= m.time) stopAtFragmentEnd(v, m.time, m.end);
             toTop({ type: 'AG_CLIP_READY', id: m.id });
         }
     });
@@ -946,14 +998,12 @@
                 return settings;
             },
             getTimings: () => skipData,
+            sleep,
+            snapshot,
             toggleFs: () => sendFs('toggle'),
             openSettings: () => chrome.runtime.sendMessage({ action: 'open_settings' }).catch(() => {}),
-            clipContext: () => ({
-                player:player.id,
-                episode:String(getLocalEpisodeData()?.current || ''),
-                voice:playerShell?.current('voices')?.title || '',
-                season:player.read('seasons').find(o=>o.selected)?.label || ''
-            }),
+            openMoments: () => chrome.runtime.sendMessage({ action: 'open_moments' }).catch(() => {}),
+            clipContext: momentContext,
             clipRanges: context=>chrome.runtime.sendMessage({action:'clip_ranges',episode:context.episode,season:context.season}),
             onVoicePicked: (name) => voice.remember(name),
             takingOver: takeover.takingOver,

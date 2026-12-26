@@ -61,9 +61,13 @@ em{display:inline-block;color:var(--ap-accent);background:var(--ap-accent-soft);
 .cover .duration{bottom:11px;right:11px;border-radius:var(--ap-radius-sm);background:#0b0b13d9;padding:5px 8px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .cover .playicon{top:50%;left:50%;transform:translate(-50%,-50%);padding:15px 15px 15px 18px;border-radius:50%;background:#101018a0;opacity:0;transition:opacity .15s}
 .play:hover .playicon,.play:focus-visible .playicon{opacity:1}
-.heart,.pencil,.trash{position:absolute;z-index:2;display:grid;place-items:center;width:36px;height:36px;right:11px;padding:0;border:0;border-radius:50%;line-height:1}
+.heart,.share,.pencil,.trash{position:absolute;z-index:2;display:grid;place-items:center;width:36px;height:36px;right:11px;padding:0;border:0;border-radius:50%;line-height:1}
 .heart{top:11px;background:#0a0a16a8;color:#fff;font:23px/1 Arial,sans-serif}
 .heart[aria-pressed=true]{color:#ff7a8a}
+.share{top:11px;right:53px;background:#0a0a16a8;color:#fff}
+.share:hover,.share:focus-visible{background:var(--ap-accent);color:var(--ap-on-accent)}
+#note{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:5;width:max-content;max-width:92%;margin:0;padding:11px 18px;background:var(--ap-raised);color:var(--ap-text);border:var(--ap-bw) solid var(--ap-line);border-radius:var(--ap-radius);box-shadow:var(--ap-shadow)}
+#note:empty{display:none}
 .pencil{bottom:52px;background:transparent;color:var(--ap-text-3);font:20px/1 Arial,sans-serif}
 .trash{bottom:12px;background:transparent;color:var(--ap-text-3)}
 .pencil:hover{background:var(--ap-hover);color:var(--ap-text)}
@@ -81,7 +85,8 @@ dialog::backdrop{background:#05060be0}
 #player header button{flex:none;font-size:14px}
 #player header b{font-family:var(--ap-font-display,var(--ap-font));min-width:0}
 #sub{margin:0}
-video{display:block;width:100%;max-height:66vh;background:#000;margin:14px 0;border-radius:var(--ap-radius)}
+video,#picture{display:block;width:100%;max-height:66vh;background:#000;margin:14px 0;border-radius:var(--ap-radius)}
+#picture{object-fit:contain}
 .jump-actions{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:12px}
 #jumpStatus:empty{display:none}
 @media(max-width:700px){

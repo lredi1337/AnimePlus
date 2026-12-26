@@ -48,11 +48,69 @@ test('догадка не появляется для серии, которая
 });
 
 test('память не растёт: серии старше прошлой недели забываются, исходный объект не меняется', () => {
-    const old = { 1: [{ ep: 1, at: MONDAY - 20 * DAY }, { ep: 3, at: MONDAY - 2 * DAY }], 2: [{ ep: 1, at: MONDAY - 30 * DAY }] };
+    // 2-й тайтл закончился в этом сезоне: его последний слот нужен до конца сезона. 3-й — в прошлом
+    const old = { 1: [{ ep: 1, at: MONDAY - 20 * DAY }, { ep: 3, at: MONDAY - 2 * DAY }], 2: [{ ep: 1, at: MONDAY - 37 * DAY }, { ep: 2, at: MONDAY - 30 * DAY }], 3: [{ ep: 12, at: new Date(2026, 8, 20).getTime() }] };
     const copy = plain(old);
     const seen = plain(S.remember(old, [], NOW));
-    assert.deepEqual(seen, { 1: [{ ep: 3, at: MONDAY - 2 * DAY }] });
+    assert.deepEqual(seen, { 1: [{ ep: 3, at: MONDAY - 2 * DAY }], 2: [{ ep: 2, at: MONDAY - 30 * DAY }] });
     assert.deepEqual(old, copy);
+});
+
+test('аниме-сезон: начинается в январе, апреле, июле и октябре', () => {
+    assert.equal(S.seasonStart(NOW), new Date(2026, 9, 1).getTime());
+    assert.equal(S.seasonStart(new Date(2026, 11, 31, 23).getTime()), new Date(2026, 9, 1).getTime());
+    assert.equal(S.seasonStart(new Date(2027, 0, 1).getTime()), new Date(2027, 0, 1).getTime());
+    assert.equal(S.seasons(NOW), 'fall_2026,summer_2026,spring_2026,winter_2026');
+    assert.equal(S.seasons(new Date(2027, 1, 1).getTime()), 'winter_2027,fall_2026,summer_2026,spring_2026');
+});
+
+test('дата финала: из Shikimori, а без неё по недельному шагу от премьеры', () => {
+    assert.equal(S.finaleAt({ releasedOn: { date: '2026-11-07' } }), new Date(2026, 10, 7, 12).getTime());
+    assert.equal(S.finaleAt({ releasedOn: null, airedOn: { date: '2026-10-03' }, episodes: 6 }), new Date(2026, 10, 7, 12).getTime());
+    assert.ok(Number.isNaN(S.finaleAt({ releasedOn: null, airedOn: null, episodes: 12 })));
+});
+
+const finished = (id, releasedAt, extra = {}) => ({ id, ep: 12, releasedAt, russian: `Тайтл ${id}`, ...extra });
+
+test('вышедшие целиком остаются в своём дне недели до начала нового сезона', () => {
+    // Финал вышел в субботу две недели назад, сегодня среда: тайтл стоит в ближайшей субботе
+    const saturday = new Date(2026, 10, 7, 12).getTime();
+    const list = plain(S.withFinished([], [finished(1, saturday)], {}, NOW));
+    assert.deepEqual(list.map(e => [e.id, e.ep, e.day, e.done]), [[1, 12, 5, true]]);
+    assert.ok(list[0].at >= MONDAY + 5 * DAY && list[0].at < MONDAY + 6 * DAY);
+
+    // Новый сезон начался: прошлые финалы уходят
+    assert.deepEqual(plain(S.withFinished([], [finished(1, saturday)], {}, new Date(2027, 0, 1, 12).getTime())), []);
+    // Финал прошлого сезона не возвращается
+    assert.deepEqual(plain(S.withFinished([], [finished(2, new Date(2026, 8, 25, 12).getTime())], {}, NOW)), []);
+});
+
+test('хвост прошлого сезона с финалом в первые две недели нового не возвращается в расписание', () => {
+    const at = (month, day) => new Date(2026, month, day, 12).getTime();
+    const ids = (list) => plain(S.withFinished([], list, {}, NOW)).map(e => e.id).sort();
+    assert.deepEqual(ids([
+        // Летний с финалом 2 октября («Юный лорд — мастер побега 2») и весенний двухкуровый с финалом 3 октября
+        finished(1, at(9, 2), { airedOn: '2026-07-17' }),
+        finished(2, at(9, 3), { airedOn: '2026-04-04' }),
+        // Летний, который и правда шёл осенью
+        finished(3, at(9, 27), { airedOn: '2026-07-25' }),
+        // Начался в этом сезоне (или в последние дни перед ним) и вышел разом в первые дни
+        finished(4, at(9, 6), { airedOn: '2026-10-06' }),
+        finished(5, at(9, 12), { airedOn: '2026-09-27' })
+    ]), [3, 4, 5]);
+});
+
+test('день и час финала берутся из памяти расписания, а серия этой недели не повторяется', () => {
+    const released = new Date(2026, 10, 7, 12).getTime();
+    // По часам зрителя серия выходила в пятницу вечером, а в Японии это уже суббота
+    const seen = { 1: [{ ep: 12, at: new Date(2026, 10, 6, 19, 30).getTime() }] };
+    const [entry] = plain(S.withFinished([], [finished(1, released)], seen, NOW));
+    assert.deepEqual([entry.day, entry.at], [4, new Date(2026, 10, 20, 19, 30).getTime()]);
+
+    // Финал вышел на этой неделе: запись та же, только помечена законченной
+    const week = [{ id: 1, ep: 12, at: MONDAY + 36e5, day: 0 }, { id: 2, ep: 5, at: MONDAY + 2 * 36e5, day: 0 }];
+    const merged = plain(S.withFinished(week, [finished(1, MONDAY + 12 * 36e5)], {}, NOW));
+    assert.deepEqual(merged.map(e => [e.id, e.done === true]), [[1, true], [2, false]]);
 });
 
 test('битые записи календаря не ломают память', () => {

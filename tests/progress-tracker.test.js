@@ -53,6 +53,39 @@ function makeEnv({ getEpisode = () => '3', localStorage = makeStorage(), syncRes
     return { post, playKodik, log, tracker, far, login: () => onChange({ shiki_user: {} }, 'local'), leavePage: () => pagehide(), syncs: () => log.filter(m => m.action === 'shiki_sync_progress') };
 }
 
+const diary = (env) => env.log.filter(m => m.action === 'diary_add');
+
+test('дневник: досмотренная серия записывается один раз, перемотка в конец не считается', async () => {
+    const env = makeEnv({ syncResult: { success: false, reason: 'not_logged_in' } });
+    env.post({ key: 'kodik_player_duration_update', value: 1400 });
+    env.post({ key: 'kodik_player_time_update', value: 1350 });
+    await flush();
+    assert.equal(diary(env).length, 0);
+    env.playKodik(1, 1300);
+    await flush();
+    assert.equal(diary(env).length, 1);
+    const { id, episode, russian, seconds, url } = diary(env)[0].item;
+    assert.deepEqual({ id, episode, russian, seconds }, { id: 62218, episode: '3', russian: 'Стражи гробниц', seconds: 1400 });
+    assert.match(url, /strazhi-grobnits/);
+});
+
+test('дневник: возврат к концу серии после перезагрузки не пишет её снова, пересмотр сначала пишет', async () => {
+    const localStorage = makeStorage();
+    let env = makeEnv({ localStorage, syncResult: { success: false, reason: 'not_logged_in' } });
+    playOurs(env, 2, 1200);
+    await flush();
+    env.leavePage();
+
+    env = makeEnv({ localStorage, syncResult: { success: false, reason: 'not_logged_in' } });
+    playOurs(env, 1200, 1240);
+    await flush();
+    assert.equal(diary(env).length, 0);
+    env.post({ type: 'AG_VIDEO_PROGRESS', episode: '3', currentTime: 20, duration: 1400, isEnded: false });
+    playOurs(env, 1200, 1240);
+    await flush();
+    assert.equal(diary(env).length, 1);
+});
+
 test('Kodik: 80% просмотра → ровно одна синхронизация с верными данными', async () => {
     const env = makeEnv();
     env.playKodik(1, 1300);

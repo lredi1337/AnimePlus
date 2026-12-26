@@ -18,7 +18,8 @@
         ['volUp', 'Громче на 5%'],
         ['volDown', 'Тише на 5%'],
         ['speedUp', 'Быстрее'],
-        ['speedDown', 'Медленнее']
+        ['speedDown', 'Медленнее'],
+        ['shot', 'Скриншот кадра']
     ];
     // Подпись клавиши так, как она нарисована на клавиатуре
     const KEY_LABELS = {
@@ -57,7 +58,7 @@
 
     // ---------- Оформление плеера ----------
     // Превью собирается из тех же стилей и разметки, что и оболочка в плеере, поэтому всегда совпадает с ней
-    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, barColorUsed } = window.AgShellView;
+    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, placeWindow, barColorUsed } = window.AgShellView;
     // Крупное превью размером с обычный плеер на сайте, миниатюры как плеер на весь экран
     const STAGE_W = 784;
     const THUMB_W = 1120;
@@ -100,7 +101,7 @@
 
     // Крупное превью можно нажимать: открываются те же панели, что в плеере, с примерными списками.
     // Это только показ: выбор серии, озвучки и переключатели в превью ничего не сохраняют
-    const demo = { season: 1, episode: 6, voiceTab: 'voice', voice: 0, player: 0, quality: 1, speed: 1, paused: false, muted: false, toggles: null };
+    const demo = { season: 1, episode: 6, voiceTab: 'voice', voice: 0, player: 0, quality: 1, speed: 1, screen: null, sleep: 0, paused: false, muted: false, toggles: null };
     const DEMO_VOICES = [['AniLibria', 24], ['AniDub', 24], ['Studio Band', 18], ['Dream Cast', 24], ['JAM', 12], ['SHIZA Project', 24]];
     const DEMO_SUBS = [['Русские субтитры', 24], ['Надписи', 10]];
     const DEMO_PLAYERS = ['Kodik', 'Плеер сайта', 'Запасной плеер'];
@@ -115,6 +116,23 @@
     const head = (title) => `<h3>${title}<button type="button" data-p="close" aria-label="Закрыть">${icon('close')}</button></h3>`;
     const chips = (items, style = '') => `<div class="chips"${style ? ` style="${style}"` : ''}>${items.map(([label, on, p]) => `<button type="button" class="chip${on ? ' on' : ''}" data-p="${p}">${esc(label)}</button>`).join('')}</div>`;
     const row = (name, on, p, meta = '') => `<button type="button" class="row${on ? ' on' : ''}" data-p="${p}"><span class="mark">${on ? icon('check') : ''}</span><span class="name">${esc(name)}</span><span class="meta">${meta}</span></button>`;
+    // Меню настроек в превью то же, что в плеере: главный экран и экраны списков
+    const backHead = (title) => `<h3>${title}<button type="button" class="back" data-p="back" aria-label="Назад">${icon('chevronLeft')}</button><button type="button" data-p="close" aria-label="Закрыть">${icon('close')}</button></h3>`;
+    const menu = (screen, name, value) => `<button type="button" class="row menu" data-p="screen:${screen}"><span class="name">${name}</span><span class="meta">${value}</span>${icon('chevronRight')}</button>`;
+    const sleepLabel = (n) => (n ? `${n} ${n === 1 ? 'серия' : n < 5 ? 'серии' : 'серий'}` : 'Выкл');
+    const settingsScreen = () => {
+        const list = (body) => `<div class="scroll">${body}</div>`;
+        if (demo.screen === 'quality') return backHead('Качество') + list(DEMO_QUALITY.map((q, i) => row(q, demo.quality === i, `quality:${i}`)).join(''));
+        if (demo.screen === 'speed') return backHead('Скорость') + list(DEMO_SPEEDS.map((v, i) => row(`${v}x`, demo.speed === i, `speed:${i}`)).join(''));
+        if (demo.screen === 'auto') return backHead('Пропуск и переход') + list(toggleNames.map(([label, key]) => `<button type="button" class="row${demo.toggles[key] ? ' on' : ''}" role="switch" aria-checked="${demo.toggles[key]}" data-p="toggle:${key}"><span class="name">${label}</span><span class="sw"></span></button>`).join(''));
+        if (demo.screen === 'sleep') return backHead('Таймер сна') + list(`<div class="sleep"><div class="sleep-counter"><button type="button" class="chip" data-p="sleep:-1">−</button><span class="sleep-value">${sleepLabel(demo.sleep)}</span><button type="button" class="chip" data-p="sleep:1">+</button></div><div class="cap sleep-hint">После стольких серий плеер остановится</div></div>`);
+        const on = toggleNames.filter(([, key]) => demo.toggles[key]).length;
+        return head('Настройки') + list(menu('quality', 'Качество', DEMO_QUALITY[demo.quality])
+            + menu('speed', 'Скорость', `${DEMO_SPEEDS[demo.speed]}x`)
+            + menu('auto', 'Пропуск и переход', on === toggleNames.length ? 'Всё включено' : on ? `${on} из ${toggleNames.length}` : 'Выключено')
+            + menu('sleep', 'Таймер сна', sleepLabel(demo.sleep))
+            + '<div class="menu-line"></div><button type="button" class="row" data-p="more"><span class="name">Все настройки</span></button>');
+    };
     const PANELS = {
         episodes: () => head('Серии')
             + chips([['Сезон 1', demo.season === 0, 'season:0'], ['Сезон 2', demo.season === 1, 'season:1']])
@@ -128,13 +146,11 @@
                 + `<div class="scroll">${list.map(([name, count], i) => row(name, demo.voice === offset + i, `voice:${offset + i}`, `${count} сер.`)).join('')}</div>`;
         },
         players: () => head('Плеер') + `<div class="scroll">${DEMO_PLAYERS.map((name, i) => row(name, demo.player === i, `player:${i}`)).join('')}</div>`,
-        settings: () => head('Настройки') + '<div class="scroll">'
-            + '<div class="cap">Качество</div>' + DEMO_QUALITY.map((q, i) => row(q, demo.quality === i, `quality:${i}`)).join('')
-            + '<div class="cap">Скорость</div>' + chips(DEMO_SPEEDS.map((v, i) => [`${v}x`, demo.speed === i, `speed:${i}`]), 'margin: 4px 8px 0; flex-wrap: wrap')
-            + '<div class="cap">Просмотр</div>'
-            + toggleNames.map(([label, key]) => `<button type="button" class="row${demo.toggles[key] ? ' on' : ''}" role="switch" aria-checked="${demo.toggles[key]}" data-p="toggle:${key}"><span class="name">${label}</span><span class="sw"></span></button>`).join('')
-            + '<button type="button" class="row" data-p="more"><span class="name">Озвучка, клавиши и другие настройки</span></button>'
-            + '</div>'
+        clips: () => head('Клипы<i class="beta">бета</i>') + '<div class="scroll"><div class="makers">'
+            + `<button type="button" class="maker">${icon('camera')}<b>Кадр</b><small>клавиша C</small></button>`
+            + `<button type="button" class="maker">${icon('scissors')}<b>Клип</b><small>до 60 секунд</small></button>`
+            + '</div></div>',
+        settings: () => settingsScreen()
     };
     const NOTES = { back: '−5 с', fwd: '+5 с', skip: '+89 с', prev: 'Предыдущая серия', next: 'Следующая серия', full: 'В плеере откроется на весь экран', pip: 'В плеере откроется картинка в картинке' };
 
@@ -148,9 +164,9 @@
     const renderPanel = () => {
         const root = stage.querySelector('.root');
         const panel = stage.querySelector('.panel');
-        root.classList.toggle('with-panel', !!openPanel);
         panel.classList.toggle('on', !!openPanel);
         panel.innerHTML = openPanel ? PANELS[openPanel]() : '';
+        placeWindow(root, openPanel);
         for (const name of Object.keys(PANELS)) stage.querySelector(`[data-act="${name}"]`).setAttribute('aria-expanded', String(openPanel === name));
     };
     const onStageClick = (e) => {
@@ -158,7 +174,10 @@
         const pick = e.target.closest('[data-p]');
         if (act) {
             const name = act.dataset.act;
-            if (PANELS[name]) openPanel = openPanel === name ? null : name;
+            if (PANELS[name]) {
+                openPanel = openPanel === name ? null : name;
+                demo.screen = null;
+            }
             else if (name === 'toggle') {
                 demo.paused = !demo.paused;
                 act.innerHTML = icon(demo.paused ? 'play' : 'pause');
@@ -177,8 +196,11 @@
             else if (kind === 'tab') demo.voiceTab = value;
             else if (kind === 'voice') demo.voice = Number(value);
             else if (kind === 'player') demo.player = Number(value);
-            else if (kind === 'quality') demo.quality = Number(value);
-            else if (kind === 'speed') demo.speed = Number(value);
+            else if (kind === 'screen') demo.screen = value;
+            else if (kind === 'back') demo.screen = null;
+            else if (kind === 'quality') { demo.quality = Number(value); demo.screen = null; }
+            else if (kind === 'speed') { demo.speed = Number(value); demo.screen = null; }
+            else if (kind === 'sleep') demo.sleep = Math.max(0, Math.min(50, demo.sleep + Number(value)));
             else if (kind === 'toggle') demo.toggles[value] = !demo.toggles[value];
             else if (kind === 'more') return note('Вы уже на этой странице');
             renderPanel();
@@ -206,9 +228,34 @@
     // Превью показывает правку сразу, а без правки — выбранную тему
     const paintStage = () => {
         const root = stage.querySelector('.root');
-        if (draft) paintSkin(root, { playerSkin: '__draft', custom_skins: [{ id: '__draft', name: draft.name, values: draft.values }] });
+        if (draft) paintSkin(root, { playerWindows: settings.playerWindows, playerSkin: '__draft', custom_skins: [{ id: '__draft', name: draft.name, values: draft.values }] });
         else paintSkin(root, settings);
+        placeWindow(root, openPanel);
     };
+
+    // ---------- Как открываются окна плеера ----------
+    const windowsNow = () => (settings.playerWindows === 'popup' ? 'popup' : 'side');
+    const pickWindows = async (value) => {
+        if (value === windowsNow()) return;
+        await save({ playerWindows: value });
+        // Разницу видно только по открытому окну
+        if (!openPanel) {
+            openPanel = 'settings';
+            demo.screen = null;
+        }
+        renderSkins();
+        renderPanel();
+    };
+    $('winChoice').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-windows]');
+        if (b) pickWindows(b.dataset.windows);
+    });
+    $('winChoice').addEventListener('keydown', (e) => {
+        if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) return;
+        e.preventDefault();
+        const next = windowsNow() === 'popup' ? 'side' : 'popup';
+        pickWindows(next).then(() => $('winChoice').querySelector(`[data-windows="${next}"]`).focus());
+    });
 
     const renderSkins = () => {
         const now = currentEntry();
@@ -228,6 +275,12 @@
         }
         // Тема меняется на том же превью: открытая панель остаётся, темы удобно сравнивать
         paintStage();
+        for (const b of $('winChoice').children) {
+            const on = b.dataset.windows === windowsNow();
+            b.setAttribute('aria-checked', String(on));
+            b.tabIndex = on ? 0 : -1;
+        }
+        $('edPanelWarn').hidden = windowsNow() !== 'popup';
         $('skinName').textContent = draft ? (draft.name.trim() || 'Моя тема') : now.name;
         $('skinTag').textContent = draft ? 'правка, ещё не сохранено' : now.tag;
         $('skinCopy').hidden = !!now.custom || !!draft;
@@ -323,7 +376,7 @@
 
     // Порядок кнопок: полоса под превью повторяет нижнюю панель. Кнопку перетаскивают мышью или стрелками
     // влево-вправо, нажатие прячет её или возвращает. Промежуток делит панель на левую и правую группу
-    const CHIP_FACE = { skip: [icon('skip'), '+89'], clock: [null, '7:42'], vol: [icon('vol')], episodes: [icon('list')], voices: [icon('mic')], players: [icon('screen')], settings: [icon('gear')], full: [icon('full')] };
+    const CHIP_FACE = { skip: [icon('skip'), '+89'], clock: [null, '7:42'], vol: [icon('vol')], episodes: [icon('list')], voices: [icon('mic')], players: [icon('screen')], clips: [icon('scissors')], settings: [icon('gear')], full: [icon('full')] };
     const chipsOf = () => [...$('edOrder').children];
     const orderFromStrip = () => {
         draft.values.order = chipsOf().map(c => c.dataset.id);
@@ -729,6 +782,13 @@
             row.className = 'key-row';
             const name = document.createElement('span');
             name.textContent = title;
+            // Кадр — из раздела клипов, а он пока весь бета
+            if (action === 'shot') {
+                const beta = document.createElement('small');
+                beta.className = 'clip-beta';
+                beta.textContent = 'Бета';
+                name.append(beta);
+            }
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'key-btn';
@@ -1005,7 +1065,7 @@
 
     // ---------- Разделы ----------
     // Открыт один раздел за раз, выбранный записан в адресе. Старые ссылки (#support, #guide) ведут в «Помощь»
-    const PANES = ['look', 'watch', 'player', 'voice', 'keys', 'random', 'help'];
+    const PANES = ['look', 'watch', 'player', 'voice', 'keys', 'random', 'backup', 'help'];
     const ALIASES = { support: 'help', guide: 'help', skin: 'player' };
     const paneOf = (hash) => {
         const name = hash.replace(/^#/, '');
@@ -1027,6 +1087,8 @@
         if (location.hash === '#support') showPane('help');
     });
     showPane(paneOf(location.hash));
+    // Настройки на странице читаются при открытии: после загрузки копии открываем её заново
+    window.AgBackup.mount(document, () => setTimeout(() => location.reload(), 1200));
 
     const query = $('prefQuery'), results = $('prefResults');
     const searchIndex = [
@@ -1037,6 +1099,7 @@
         ['voice','Озвучка','voice-title','приоритет студия автовыбор'],
         ['keys','Клавиши','keys-title','комбинации горячие перемотка'],
         ['random','Случайное аниме','random-title','фильтры жанры рейтинг'],
+        ['backup','Копия данных','backup-title','перенос библиотека история файл сохранить загрузить новый компьютер экспорт импорт'],
         ['help','Помощь','helpBanner','обратная связь проблема поддержка']
     ];
     const cleanQuery = s => s.toLowerCase().replaceAll('ё','е').trim();

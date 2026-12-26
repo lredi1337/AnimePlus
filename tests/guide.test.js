@@ -326,10 +326,10 @@ test('о клипах лиса рассказывает новичку в кон
     const box = fresh.sh.querySelector('.guide');
     while (!box.hidden && texts.length < 15) {
         texts.push(box.querySelector('p').textContent);
-        if (/Создать клип/.test(texts.at(-1))) assert.ok(fresh.sh.querySelector('.clip-make').classList.contains('guide-spot'));
+        if (/«Клип»/.test(texts.at(-1))) assert.ok(fresh.sh.querySelector('.makers').classList.contains('guide-spot'));
         box.querySelector('.go').click();
     }
-    assert.match(texts.at(-1), /Создать клип/);
+    assert.match(texts.at(-1), /«Клип».*«Кадр»/);
     fresh.shell.destroy();
 
     const old = await mountShell(true, { clip: true, clipSeen: false });

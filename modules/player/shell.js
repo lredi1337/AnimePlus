@@ -6,10 +6,17 @@
 (function (root) {
     'use strict';
 
-    const { MANUAL_SKIP_SEC, icon, paintSkin, STYLE, TEMPLATE } = root.AgShellView;
+    const { MANUAL_SKIP_SEC, icon, paintSkin, placeWindow, STYLE, TEMPLATE } = root.AgShellView;
     const EPISODE_GROUP = 100;
     // Шаги скорости общие с клавишами скорости (config.js)
     const SPEEDS = globalThis.AG_SPEEDS || [0.75, 1, 1.25, 1.5, 2];
+    // Таймер сна: сколько серий досмотреть, считая текущую (modules/player/frame/sleep.js)
+    const SLEEP_MAX = 50;
+    const sleepText = (n) => {
+        if (!n) return 'Выкл';
+        const tail = n % 100, last = n % 10;
+        return `${n} ${tail > 10 && tail < 20 ? 'серий' : last === 1 ? 'серия' : last > 1 && last < 5 ? 'серии' : 'серий'}`;
+    };
     const SEEN_KEY = 'ag_seen_eps';
     const SEEN_MAX_TITLES = 300;
     const SEEN_AT = 0.8;
@@ -85,7 +92,7 @@
     `;
 
     /**
-     * options: { getSettings, patchSettings(patch), getTimings(), nav(dir), toggleFs(), openSettings(), onVoicePicked(text), expectsAutoStart(), sitePick(kind, index) }
+     * options: { getSettings, patchSettings(patch), getTimings(), nav(dir), toggleFs(), openSettings(), openMoments(), onVoicePicked(text), expectsAutoStart(), sitePick(kind, index) }
      * Возвращает { destroy } или null, если подключиться нельзя.
      */
     function create(options) {
@@ -110,6 +117,8 @@
         let adSeenSince = 0;
         const bornAt = Date.now();
         let openPanel = null;
+        // Открытый экран меню настроек: null — главный, иначе quality, speed, auto или sleep
+        let settingsScreen = null;
         let idleTimer = null;
         let clickTimer = null;
         let dragging = false;
@@ -133,6 +142,8 @@
         // Встроенная или своя тема (основа плюс переменные), неизвестная — нынешний вид
         function applySkin() {
             paintSkin(rootEl, settings());
+            // Открытое окно следует за настройкой и размером кадра
+            placeWindow(rootEl, openPanel);
         }
 
         // ---------- Просмотренные серии ----------
@@ -166,12 +177,12 @@
             idleTimer = setTimeout(() => rootEl.classList.add('idle'), HIDE_CONTROLS_MS);
         };
 
-        const note = (text) => {
+        const note = (text, ms = 800) => {
             const el = $('.note');
             el.textContent = text;
             el.classList.add('on');
             clearTimeout(noteTimer);
-            noteTimer = setTimeout(() => el.classList.remove('on'), 800);
+            noteTimer = setTimeout(() => el.classList.remove('on'), ms);
         };
 
         // ---------- Данные на экране ----------
@@ -217,6 +228,7 @@
             $('[data-act="episodes"]').style.display = list.length > 1 || player.read('seasons').length > 1 ? '' : 'none';
             $('[data-act="voices"]').style.display = listOf('voices').length > 1 ? '' : 'none';
             $('[data-act="players"]').style.display = sitePlayers().length > 1 ? '' : 'none';
+            $('[data-act="clips"]').style.display = options.snapshot || root.AgClip ? '' : 'none';
         }
 
         function renderState() {
@@ -254,7 +266,7 @@
         function clipAt(at){
             const px=track.getBoundingClientRect().width;
             const min=px?3*video.duration/px:0;
-            return clipList.find(c=>at>=c.start && at<=Math.max(c.end,c.start+min));
+            return clipList.find(c=>c.kind==='shot' ? Math.abs(at-c.start)<=min*2 : at>=c.start && at<=Math.max(c.end,c.start+min));
         }
         function syncClips(v,ad){
             if(!options.clipRanges)return;
@@ -272,12 +284,13 @@
             Promise.resolve().then(()=>options.clipRanges(ctx)).then(list=>{
                 if(destroyed || request!==clipRequest || video!==v)return;
                 if(!Array.isArray(list)){retryAt=Date.now()+5000;return;}
-                clipList=list.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&c.start<v.duration);
+                clipList=list.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&(c.kind==='shot'?c.end===c.start:c.end>c.start)&&c.start<v.duration);
                 for(const c of clipList){
                     const zone=document.createElement('i');
-                    zone.className='clip-zone';
+                    zone.className=c.kind==='shot'?'clip-zone shot':'clip-zone';
                     zone.style.left=(100*c.start/v.duration)+'%';
-                    zone.style.width=(100*(Math.min(v.duration,c.end)-c.start)/v.duration)+'%';
+                    // У скриншота нет длины: он отмечен точкой
+                    if(c.kind!=='shot')zone.style.width=(100*(Math.min(v.duration,c.end)-c.start)/v.duration)+'%';
                     box.appendChild(zone);
                 }
             }).catch(()=>{if(request===clipRequest)retryAt=Date.now()+5000;});
@@ -305,9 +318,17 @@
             if (el) scroll.scrollTop = el.offsetTop - scroll.clientHeight / 2;
         }
 
-        function panelHead(title) {
+        function panelHead(title, back) {
             const h = document.createElement('h3');
             h.textContent = title;
+            if (back) {
+                const b = document.createElement('button');
+                b.className = 'back';
+                b.innerHTML = icon('chevronLeft');
+                b.setAttribute('aria-label', 'Назад');
+                b.addEventListener('click', back);
+                h.appendChild(b);
+            }
             const close = document.createElement('button');
             close.innerHTML = icon('close');
             close.setAttribute('aria-label', 'Закрыть');
@@ -523,74 +544,195 @@
             panel.appendChild(scroll);
         }
 
-        function renderSettings() {
-            panel.replaceChildren(panelHead('Настройки'));
-            const scroll = document.createElement('div');
-            scroll.className = 'scroll';
-            const cap = (text) => {
-                const c = document.createElement('div');
-                c.className = 'cap';
-                c.textContent = text;
-                scroll.appendChild(c);
-            };
-            const items = player.quality();
-            if (items.length) {
-                cap('Качество');
-                for (const it of items) {
-                    const b = document.createElement('button');
-                    b.className = `row${it.current ? ' on' : ''}`;
-                    b.innerHTML = `<span class="mark">${it.current ? icon('check') : ''}</span><span class="name"></span>`;
-                    b.querySelector('.name').textContent = it.label;
-                    b.addEventListener('click', () => {
-                        it.pick();
-                        if (!player.refreshQuality) {
-                            setTimeout(renderSettings, 150);
-                            return;
-                        }
-                        // Плеер с запомненным списком отвечает сразу: перерисовка не должна сбивать прокрутку и мигать
-                        const position = scroll.scrollTop;
-                        renderSettings();
-                        const fresh = panel.querySelector('.scroll');
-                        if (fresh) fresh.scrollTop = position;
-                    });
-                    scroll.appendChild(b);
-                }
-            }
-            if (video) {
-                cap('Скорость');
-                const box = chips(SPEEDS.map(s => ({ label: `${s}x`, on: video.playbackRate === s, s })), (it) => {
-                    video.playbackRate = it.s;
-                    // Новая серия и новый плеер продолжают с этой скоростью (content-player.js)
-                    options.patchSettings({ playbackRate: it.s });
-                    renderSettings();
+        // Счётчик меняется на месте: перерисовка панели увела бы кнопку «+» из-под мыши
+        function sleepStepper(timer) {
+            const box = document.createElement('div');
+            box.className = 'sleep';
+            const counter = document.createElement('div');
+            counter.className = 'sleep-counter';
+            const step = (target, cls, text, label, pick) => {
+                const b = document.createElement('button');
+                b.className = cls;
+                b.textContent = text;
+                b.setAttribute('aria-label', label);
+                b.addEventListener('click', () => {
+                    timer.set(Math.max(0, Math.min(SLEEP_MAX, pick(timer.left()))));
+                    show();
                 });
-                box.style.margin = '4px 8px 0';
-                box.style.flexWrap = 'wrap';
-                scroll.appendChild(box);
+                target.appendChild(b);
+                return b;
+            };
+            const less = step(counter, 'chip', '−', 'На серию меньше', (n) => n - 1);
+            const value = document.createElement('span');
+            value.className = 'sleep-value';
+            value.setAttribute('role', 'status');
+            counter.appendChild(value);
+            const more = step(counter, 'chip', '+', 'На серию больше', (n) => n + 1);
+            const hint = document.createElement('div');
+            hint.className = 'cap sleep-hint';
+            hint.textContent = 'После стольких серий плеер остановится';
+            box.append(counter, hint);
+            const off = step(box, 'row sleep-off', 'Выключить таймер', 'Выключить таймер', () => 0);
+            function show() {
+                const left = timer.left();
+                off.hidden = !left;
+                less.disabled = !left;
+                more.disabled = left >= SLEEP_MAX;
+                value.textContent = sleepText(left);
             }
-            cap('Просмотр');
+            show();
+            return box;
+        }
+
+        // «Настройки» — меню из коротких строк: значение видно сразу, а список открывается отдельным экраном
+        const SCREEN_TITLES = { quality: 'Качество', speed: 'Скорость', auto: 'Пропуск и переход', sleep: 'Таймер сна' };
+
+        const openScreen = (name) => {
+            const from = settingsScreen;
+            settingsScreen = name;
+            renderSettings();
+            // С клавиатуры фокус не теряется: на новом экране это «Назад», на главном — строка, откуда пришли
+            if (byTab) panel.querySelector(name ? '.back' : `[data-screen="${from}"]`)?.focus({ preventScroll: true });
+        };
+        const backToMenu = () => openScreen(null);
+
+        const switches = () => {
             const s = settings();
             const skip = (key) => s.autoSkip !== false && s[key] !== false;
-            const set = async (patch) => {
-                await options.patchSettings(patch);
-                renderSettings();
-            };
             // Общая настройка должна остаться включённой, если нужна хотя бы одна из частей
-            scroll.appendChild(toggleRow('Автопропуск опенинга', skip('autoSkipOp'), v => set({ autoSkip: true, autoSkipOp: v, autoSkipEd: skip('autoSkipEd') })));
-            scroll.appendChild(toggleRow('Автопропуск эндинга', skip('autoSkipEd'), v => set({ autoSkip: true, autoSkipOp: skip('autoSkipOp'), autoSkipEd: v })));
-            scroll.appendChild(toggleRow('Автопереход на следующую серию', s.autoNext !== false, v => set({ autoNext: v })));
-            scroll.appendChild(toggleRow('Автозапуск серии', s.autoPlay !== false, v => set({ autoPlay: v })));
-            scroll.appendChild(toggleRow('Пропуск по звуку', s.audioSkip !== false, v => set({ audioSkip: v })));
-            scroll.appendChild(toggleRow('Двойной клик: перемотка и весь экран', s.showDBL !== false, v => set({ showDBL: v })));
-            if (root.AgClip && video && mode === 'play') {
-                cap('Клипы · Бета');
-                const feedback = document.createElement('div');
-                feedback.className = 'cap';
-                feedback.setAttribute('role','status');
-                const edit = document.createElement('button');
-                edit.className = 'row clip-make';
-                edit.textContent = 'Создать клип';
-                edit.title = 'Бета-версия. Создание и сохранение клипов могут работать нестабильно.';
+            return [
+                ['Автопропуск опенинга', skip('autoSkipOp'), v => ({ autoSkip: true, autoSkipOp: v, autoSkipEd: skip('autoSkipEd') })],
+                ['Автопропуск эндинга', skip('autoSkipEd'), v => ({ autoSkip: true, autoSkipOp: skip('autoSkipOp'), autoSkipEd: v })],
+                ['Автопереход на следующую серию', s.autoNext !== false, v => ({ autoNext: v })],
+                ['Автозапуск серии', s.autoPlay !== false, v => ({ autoPlay: v })],
+                ['Пропуск по звуку', s.audioSkip !== false, v => ({ audioSkip: v })],
+                ['Двойной клик: перемотка и весь экран', s.showDBL !== false, v => ({ showDBL: v })]
+            ];
+        };
+
+        function choiceRow(label, on, pick) {
+            const b = document.createElement('button');
+            b.className = `row${on ? ' on' : ''}`;
+            b.innerHTML = `<span class="mark">${on ? icon('check') : ''}</span><span class="name"></span>`;
+            b.querySelector('.name').textContent = label;
+            b.addEventListener('click', pick);
+            return b;
+        }
+
+        function menuRow(screen, value) {
+            const b = document.createElement('button');
+            b.className = 'row menu';
+            b.dataset.screen = screen;
+            b.innerHTML = `<span class="name"></span><span class="meta"></span>${icon('chevronRight')}`;
+            b.querySelector('.name').textContent = SCREEN_TITLES[screen];
+            b.querySelector('.meta').textContent = value;
+            b.addEventListener('click', () => openScreen(screen));
+            return b;
+        }
+
+        function renderSettings() {
+            const items = player.quality();
+            const sleeping = !!options.sleep && settings().autoNext !== false;
+            // Экран, которому нечего показать, уступает главному
+            const available = { quality: items.length, speed: video, auto: true, sleep: sleeping };
+            const screen = settingsScreen && available[settingsScreen] ? settingsScreen : null;
+            // Переключатель перерисовывает свой экран: список остаётся там, где его читали
+            const old = panel.querySelector('.scroll');
+            const kept = old && old.dataset.screen === (screen || '') ? old.scrollTop : 0;
+            panel.replaceChildren(screen ? panelHead(SCREEN_TITLES[screen], backToMenu) : panelHead('Настройки'));
+            const scroll = document.createElement('div');
+            scroll.className = 'scroll';
+            scroll.dataset.screen = screen || '';
+
+            if (screen === 'quality') {
+                for (const it of items) {
+                    scroll.appendChild(choiceRow(it.label, it.current, () => {
+                        it.pick();
+                        const done = () => { if (openPanel === 'settings') backToMenu(); };
+                        // Плеер с запомненным списком отвечает сразу, остальным нужно время переключиться
+                        if (player.refreshQuality) done(); else setTimeout(done, 150);
+                    }));
+                }
+            } else if (screen === 'speed') {
+                for (const speed of SPEEDS) {
+                    scroll.appendChild(choiceRow(`${speed}x`, video.playbackRate === speed, () => {
+                        video.playbackRate = speed;
+                        // Новая серия и новый плеер продолжают с этой скоростью (content-player.js)
+                        options.patchSettings({ playbackRate: speed });
+                        backToMenu();
+                    }));
+                }
+            } else if (screen === 'auto') {
+                for (const [label, on, patch] of switches()) {
+                    scroll.appendChild(toggleRow(label, on, async (v) => {
+                        await options.patchSettings(patch(v));
+                        renderSettings();
+                    }));
+                }
+            } else if (screen === 'sleep') {
+                scroll.appendChild(sleepStepper(options.sleep));
+            } else {
+                if (items.length) scroll.appendChild(menuRow('quality', items.find(it => it.current)?.label || ''));
+                if (video) scroll.appendChild(menuRow('speed', `${video.playbackRate}x`));
+                const list = switches();
+                const on = list.filter(x => x[1]).length;
+                scroll.appendChild(menuRow('auto', on === list.length ? 'Всё включено' : on ? `${on} из ${list.length}` : 'Выключено'));
+                if (sleeping) scroll.appendChild(menuRow('sleep', sleepText(options.sleep.left())));
+                const line = document.createElement('div');
+                line.className = 'menu-line';
+                const all = document.createElement('button');
+                all.className = 'row all-settings';
+                all.innerHTML = '<span class="name">Все настройки</span>';
+                all.addEventListener('click', () => options.openSettings());
+                scroll.append(line, all);
+            }
+            panel.appendChild(scroll);
+            scroll.scrollTop = kept;
+            // Список качества приходит позже и перерисовывает панель: подсветка лисы не должна пропасть
+            if (guideTip && guideTip.panel === 'settings') spotGuideTarget();
+        }
+
+        /** Метка раздела клипов: пока всё в нём — бета */
+        function betaMark() {
+            const mark = document.createElement('i');
+            mark.className = 'beta';
+            mark.textContent = 'бета';
+            return mark;
+        }
+
+        // «Клипы»: кадр и отрезок рядом, оба уходят в «Мои клипы»
+        function renderClips() {
+            const head = panelHead('Клипы');
+            head.firstChild.after(betaMark());
+            head.title = 'Бета-версия. Создание и сохранение клипов и кадров могут работать нестабильно.';
+            panel.replaceChildren(head);
+            const scroll = document.createElement('div');
+            scroll.className = 'scroll';
+            const makers = document.createElement('div');
+            makers.className = 'makers';
+            const feedback = document.createElement('div');
+            feedback.className = 'cap';
+            feedback.setAttribute('role','status');
+            const maker = (cls, picture, name, hint) => {
+                const b = document.createElement('button');
+                b.className = `maker ${cls}`;
+                b.innerHTML = icon(picture);
+                const title = document.createElement('b');
+                title.textContent = name;
+                const small = document.createElement('small');
+                small.textContent = hint;
+                b.append(title, small);
+                makers.appendChild(b);
+                return b;
+            };
+            if (options.snapshot) {
+                const key = settings().keys?.shot;
+                const hint = key ? `клавиша ${key.length === 1 ? key.toUpperCase() : key}` : 'картинка';
+                const shot = maker('shot-make', 'camera', 'Кадр', hint);
+                shot.onclick = () => { if (video) options.snapshot.take(video); };
+            }
+            if (root.AgClip) {
+                const edit = maker('clip-make', 'scissors', 'Клип', 'до 60 секунд');
                 edit.onclick = () => {
                     if (!video || !Number.isFinite(video.duration) || video.duration < 60 || mode !== 'play') {
                         feedback.textContent = 'Дождитесь начала серии';
@@ -600,17 +742,16 @@
                     feedback.textContent = 'Открываю редактор…';
                     startClip(()=>{feedback.textContent = 'Не удалось передать видео. Попробуйте ещё раз.';});
                 };
-                scroll.appendChild(edit);
-                scroll.appendChild(feedback);
             }
-            const more = document.createElement('button');
-            more.className = 'row';
-            more.innerHTML = '<span class="name">Озвучка, клавиши и другие настройки</span>';
-            more.addEventListener('click', () => options.openSettings());
-            scroll.appendChild(more);
+            scroll.append(makers, feedback);
+            if (options.openMoments) {
+                const library = document.createElement('button');
+                library.className = 'row clips-library';
+                library.innerHTML = '<span class="name">Открыть «Мои клипы»</span>';
+                library.addEventListener('click', () => options.openMoments());
+                scroll.appendChild(library);
+            }
             panel.appendChild(scroll);
-            // Список качества приходит позже и перерисовывает панель: подсветка лисы не должна пропасть
-            if (guideTip && guideTip.panel === 'settings') spotGuideTarget();
         }
 
         // Звук выключил сам зритель: плееры, которые глушат себя при запуске, отличаются от этого только такой отметкой
@@ -618,7 +759,7 @@
             if (!!settings().playerMuted !== muted) options.patchSettings({ playerMuted: muted });
         }
 
-        const PANELS = { episodes: renderEpisodes, voices: () => renderVoices(), players: renderPlayers, settings: renderSettings };
+        const PANELS = { episodes: renderEpisodes, voices: () => renderVoices(), players: renderPlayers, clips: renderClips, settings: renderSettings };
 
         // Кнопка открытой панели отмечена: темы подсвечивают её
         const markPanelButtons = () => {
@@ -628,14 +769,16 @@
         function togglePanel(name, byGuide = false) {
             if (openPanel === name) return closePanel();
             openPanel = name;
+            settingsScreen = null;
             episodeGroup = null;
             rangeGridOpen = false;
             // Зритель мог сменить плеер на сайте: у каждой вкладки свой кадр, и список плееров в нём мог устареть
             if (options.refreshSite) options.refreshSite();
-            if (name !== 'settings' && name !== 'players' && options.guide && !byGuide) options.guide.mark('panel');
+            if ((name === 'episodes' || name === 'voices') && options.guide && !byGuide) options.guide.mark('panel');
             panel.classList.add('on');
-            rootEl.classList.add('with-panel');
+            panel.style.minHeight = '';
             document.body.classList.add('ag-shell-panel');
+            placeWindow(rootEl, name);
             markPanelButtons();
             PANELS[name]();
             wake();
@@ -653,7 +796,8 @@
         function closePanel() {
             openPanel = null;
             panel.classList.remove('on');
-            rootEl.classList.remove('with-panel');
+            panel.style.minHeight = '';
+            placeWindow(rootEl, null);
             document.body.classList.remove('ag-shell-panel');
             markPanelButtons();
             panel.replaceChildren();
@@ -691,6 +835,7 @@
             episodes: () => togglePanel('episodes'),
             voices: () => togglePanel('voices'),
             players: () => togglePanel('players'),
+            clips: () => togglePanel('clips'),
             settings: () => togglePanel('settings'),
             full: () => options.toggleFs(),
             skip: () => {
@@ -712,6 +857,15 @@
                 } catch (e) {}
             }
         };
+
+        // Окошко с сериями и озвучками растёт от низа: пока ищут и листают, оно не сжимается и кнопки не уезжают
+        const holdWindow = () => {
+            if (rootEl.dataset.windows === 'popup' && (openPanel === 'episodes' || openPanel === 'voices')) panel.style.minHeight = `${panel.offsetHeight}px`;
+        };
+        panel.addEventListener('click', holdWindow, true);
+        panel.addEventListener('input', holdWindow, true);
+        const onResize = () => { if (openPanel) placeWindow(rootEl, openPanel); };
+        window.addEventListener('resize', onResize);
 
         rootEl.addEventListener('click', (e) => {
             const b = e.target.closest('[data-act]');
@@ -772,7 +926,7 @@
             const inPart = (p) => t[p] && t[p].end > t[p].start && at >= t[p].start && at <= t[p].end;
             const part = inPart('op') ? 'Опенинг' : inPart('ed') ? 'Эндинг' : '';
             const clip = clipAt(at);
-            const name = [clip && 'Клип',part].filter(Boolean).join(' · ');
+            const name = [clip && (clip.kind==='shot' ? 'Скриншот' : 'Клип'),part].filter(Boolean).join(' · ');
             tip.classList.toggle('clip-tip',!!clip);
             tip.querySelector('.name').textContent = name;
             tip.querySelector('.name').style.display = name ? '' : 'none';
@@ -1065,7 +1219,7 @@
             }, text: 'Плеер тормозит? Здесь можно выбрать другой. Он продолжит с того же места и запустится сам, а полный экран не свернётся.' }
         ];
         const CLIP_TIPS = [
-            { panel: 'settings', target: '.clip-make', anchor: '[data-act="settings"]', pose: 'wink', when: () => !!root.AgClip, text: 'Понравился момент? Нажмите «Создать клип», и он сохранится в «Моих клипах». Приятного просмотра!' }
+            { panel: 'clips', target: '.makers', anchor: '[data-act="clips"]', pose: 'wink', when: () => !!root.AgClip, text: 'Понравился момент? Под ножницами два способа его сохранить: «Клип» вырежет отрезок, а «Кадр» снимет картинку. Приятного просмотра!' }
         ];
         const GEAR_TIP = { target: '[data-act="settings"]', pose: 'down', text: 'Шестерёнка открывает настройки просмотра.' };
         const GUIDE_TIPS = [
@@ -1075,7 +1229,7 @@
             { panel: 'episodes', target: '.grid', anchor: '[data-act="episodes"]', pose: 'right', text: 'Нажмите на номер, и серия сменится. Текущая серия выделена, просмотренные отмечены.' },
             ...SWITCH_TIPS,
             GEAR_TIP,
-            { panel: 'settings', target: '.scroll', anchor: '[data-act="settings"]', pose: 'right', text: 'Здесь качество, скорость и автопропуск. Вид плеера, озвучки и клавиши меняются по ссылке внизу.' },
+            { panel: 'settings', target: '.scroll', anchor: '[data-act="settings"]', pose: 'right', text: 'Здесь качество, скорость, пропуск и таймер сна. Вид плеера, озвучки и клавиши меняются во «Всех настройках».' },
             ...CLIP_TIPS
         ];
         let guideOpen = false;
@@ -1132,6 +1286,8 @@
             box.querySelector('.skip').addEventListener('click', closeGuide);
             box.querySelector('.go').addEventListener('click', () => (isLast ? closeGuide() : showGuideTip(live[index + 1], tips)));
             box.hidden = false;
+            // Подсказка уже на экране: окно уступает ей место
+            placeWindow(rootEl, openPanel);
         }
 
         async function startGuide() {
@@ -1234,6 +1390,7 @@
             document.removeEventListener('keydown', onKey, true);
             window.removeEventListener('keyup', onKeyUp, true);
             document.removeEventListener('pointerdown', onPointer, true);
+            window.removeEventListener('resize', onResize);
             document.body.classList.remove('ag-shell-on', 'ag-shell-panel', 'ag-shell-fault');
             if (player.inject) player.inject(false);
             if (globalThis.AgPlayerBoot) globalThis.AgPlayerBoot.release();
@@ -1274,7 +1431,7 @@
             }
             if (e.key === 'Escape' && openPanel) {
                 e.stopPropagation();
-                closePanel();
+                if (openPanel === 'settings' && settingsScreen) backToMenu(); else closePanel();
                 return;
             }
             if (e.code === 'Space' && mode === 'play' && !e.composedPath().some(n => n.tagName === 'INPUT')) {
@@ -1320,7 +1477,7 @@
             showFinale: (data, handlers) => { if (!destroyed) guarded(showFinale)(data, handlers); },
             finaleRated: (ok, score) => { if (!destroyed) guarded(finaleRated)(ok, score); },
             /** Короткая подпись поверх видео: громкость, скорость */
-            note: (text) => { if (!destroyed) note(text); },
+            note: (text, ms) => { if (!destroyed) note(text, ms); },
             /** Списки со страницы сайта для плееров на одну серию */
             setSite(data) {
                 // Перерисовка панели заменяет её кнопки: если это случится под курсором, нажатие зрителя потеряется

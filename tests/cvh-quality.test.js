@@ -152,6 +152,9 @@ function mountShell({ src = 'blob:one', started = true } = {}) {
 }
 
 const qualityRows = (sh) => [...sh.querySelectorAll('.panel .row')].filter(r => /^(Авто|\d+p)$/.test(r.textContent.trim()));
+// Строка «Качество» главного меню и переход по ней к списку
+const qualityMenu = (sh) => sh.querySelector('.panel [data-screen="quality"]');
+const chosen = (sh) => qualityMenu(sh)?.querySelector('.meta').textContent;
 
 test('качество уже на месте в момент открытия настроек и не мигает после выбора', async () => {
     const { w, root, sh, shell, state } = mountShell();
@@ -160,16 +163,19 @@ test('качество уже на месте в момент открытия �
     assert.equal(nativeOpen(root), null);
 
     sh.querySelector('[data-act="settings"]').click();
+    qualityMenu(sh).click();
     const rows = qualityRows(sh);
     assert.deepEqual(rows.map(r => r.textContent.trim()), ['Авто', '1080p', '720p', '480p'], 'без ожидания');
 
     rows.find(r => r.textContent.trim() === '480p').click();
     // Ни в один момент после выбора список не пустеет
     for (let i = 0; i < 12; i++) {
-        assert.equal(qualityRows(sh).length, 4, `шаг ${i}`);
-        assert.equal(qualityRows(sh).find(r => r.classList.contains('on')).textContent.trim(), '480p');
+        assert.equal(chosen(sh), '480p', `шаг ${i}`);
         await tick(100);
     }
+    qualityMenu(sh).click();
+    assert.equal(qualityRows(sh).length, 4);
+    assert.equal(qualityRows(sh).find(r => r.classList.contains('on')).textContent.trim(), '480p');
     assert.deepEqual(state.picked, ['480p']);
     assert.equal(nativeOpen(root), null);
     shell.destroy();
@@ -189,8 +195,9 @@ test('до запуска серии родное меню не трогаетс
 test('если список ещё неизвестен, панель показывает его, как только он готов', async () => {
     const { w, sh, shell } = mountShell({ started: false });
     sh.querySelector('[data-act="settings"]').click();
-    assert.equal(qualityRows(sh).length, 0);
+    assert.equal(qualityMenu(sh), null);
     await tick();
+    qualityMenu(sh).click();
     assert.equal(qualityRows(sh).length, 4);
     shell.destroy();
     w.close();

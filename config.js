@@ -15,6 +15,8 @@
         look: { style: 'classic', theme: 'auto' },
         // Тема оформления оболочки плеера: id из AgShellView.SKINS (modules/player/shell-view.js)
         playerSkin: 'compact',
+        // Как в плеере открываются окна: 'side' — панелью сбоку, 'popup' — окошком у нажатой кнопки
+        playerWindows: 'side',
         // Свои темы из редактора на странице настроек: [{ id, name, base, values }], проверяет AgShellView.cleanCustom
         custom_skins: [],
         // Фильтры расписания (schedule/schedule.js): значения по умолчанию и разбор в modules/shared/schedule-core.js
@@ -43,7 +45,8 @@
             volUp: "arrowup",
             volDown: "arrowdown",
             speedUp: "shift+.",
-            speedDown: "shift+,"
+            speedDown: "shift+,",
+            shot: "c"
         }
     };
 

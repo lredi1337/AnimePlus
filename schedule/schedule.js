@@ -39,6 +39,8 @@
 
     /** Метка времени на постере. Время выхода — японский эфир по данным Shikimori */
     function whenLabel(entry, now, isToday) {
+        // Все серии уже вышли: тайтл стоит в своём дне до нового сезона, ждать нечего
+        if (entry.done) return { text: 'все вышли', cls: 'is-out' };
         if (entry.at <= now) return { text: 'вышла', cls: 'is-out' };
         if (isToday) {
             const left = entry.at - now;
@@ -421,7 +423,7 @@
         const makeCard = (entry, now, isToday) => {
             const watching = data.watching;
             const mine = !!watching && Object.hasOwn(watching, entry.id);
-            const out = entry.at <= now;
+            const out = entry.done || entry.at <= now;
             const localSeen = finished[entry.id + '#' + entry.ep]?.ts > now - 30*86400000;
             const seen = out && (localSeen || (mine && entry.ep <= watching[entry.id]));
             const title = entry.russian || entry.name;
@@ -442,7 +444,7 @@
                 e.stopPropagation();
                 change({ hidden: [...f.hidden, entry.id], hiddenNames: { ...(f.hiddenNames || {}), [entry.id]: title } });
             });
-            const meta = [`${entry.ep} серия${entry.episodes ? ` из ${entry.episodes}` : ''}`, entry.kind];
+            const meta = [entry.done ? `${entry.ep} ${plural(entry.ep)}` : `${entry.ep} серия${entry.episodes ? ` из ${entry.episodes}` : ''}`, entry.kind];
             if (entry.cn) meta.push('Китай');
             const card = h('div', { class: `sch__card${mine ? ' is-mine' : ''}${seen ? ' is-seen' : ''}`, role: 'button', tabindex: '0', title, 'data-id': entry.id },
                 h('div', { class: 'sch__poster' }, img,

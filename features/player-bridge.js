@@ -215,6 +215,19 @@
             // Заставка уходит последней, чтобы между ней и плеером не мелькал сайт
             try { await setPseudoFs('enable'); } finally { cover.remove(); }
         };
+        // Озвучка из списка самого сайта (AnimeGO и другие): кадр плеера её переключить не может.
+        // Сайт мог ещё не принимать нажатия, поэтому проверяем, переключилась ли, и пробуем ещё пару раз
+        const pickSiteVoice = (own) => {
+            if (own.asking) return;
+            own.asking = true;
+            Promise.resolve(provider.getShellSite()).then(async (lists) => {
+                const voice = lists?.voices?.find(o => o.title === own.request.voice);
+                if (!voice || voice.selected || own.voiceTries >= 3) { own.voiceDone = true; return; }
+                own.voiceTries = (own.voiceTries || 0) + 1;
+                own.waitUntil = Date.now() + 2500;
+                await provider.shellPick('voices', voice.index);
+            }).catch(() => { own.voiceDone = true; }).finally(() => { own.asking = false; });
+        };
         const advanceJump = () => {
             if (!jump) return;
             const { request } = jump;
@@ -244,9 +257,24 @@
                 }
                 return;
             }
+            // Озвучка из списка самого сайта (AnimeGO и другие): кадр плеера её переключить не может. Пробуем один раз
+            if (request.voice && !jump.voiceTried && provider.getShellSite) {
+                const own = jump;
+                own.voiceTried = true;
+                own.waitUntil = Date.now() + 1000;
+                Promise.resolve(provider.getShellSite()).then(async (lists) => {
+                    const voice = lists?.voices?.find(o => o.title === request.voice);
+                    if (jump !== own || !voice || voice.selected) return;
+                    // Сайт перезагружает плеер с новой озвучкой: перемотку шлём уже ему
+                    own.waitUntil = Date.now() + 2500;
+                    await provider.shellPick('voices', voice.index);
+                }).catch(() => {});
+                return;
+            }
             const wins = new Set(provider.getPlayerWindows());
             const shown = [...document.querySelectorAll('iframe')].filter(f => f.offsetWidth && wins.has(f.contentWindow));
             if (!shown.length) return revealPlayer();
+            if (request.voice && !jump.voiceDone && provider.getShellSite) return pickSiteVoice(jump);
             for (const frame of shown) {
                 jump.windows.add(frame.contentWindow);
                 postDeep(frame.contentWindow, { ...request, type: 'AG_CLIP_SEEK', wanted: jump.wanted, selected: !!page?.current, deadline: Math.min(jump.deadline, Date.now() + JUMP_SEEK_MS) });
@@ -288,6 +316,12 @@
             sessionStorage.removeItem(JUMP_KEY);
             if (kept?.until > Date.now() && kept.request.site === site.id && samePage(kept.request.path)) openJump(kept.request);
         } catch (e) {}
+        // Страницу открыли по ссылке на момент: метку из адреса убираем, чтобы перезагрузка не уводила к нему снова
+        const shared = window.AgMomentLink?.parse(location.href);
+        if (shared) {
+            history.replaceState(history.state, '', location.pathname + location.search);
+            openJump({ type: 'AG_CLIP_JUMP', id: crypto.randomUUID(), site: site.id, path: location.pathname, ...shared });
+        }
         if (chrome.runtime?.onMessage) {
             chrome.runtime.onMessage.addListener(beginJump);
             scope.add(() => { chrome.runtime.onMessage.removeListener?.(beginJump); endJump(); });
@@ -657,7 +691,8 @@
             const full = fsContainer || document.fullscreenElement;
             const action = window.agKeyAction(e, keys) || (full && e.code === 'Space' ? 'pause' : null);
             if (!action) return;
-            if (PAGE_KEYS.test(keys[action]) && !fsContainer && !document.fullscreenElement) return;
+            // Скриншот скачивает файл: мимо плеера случайная буква на странице этого делать не должна
+            if ((PAGE_KEYS.test(keys[action]) || action === 'shot') && !fsContainer && !document.fullscreenElement) return;
             e.preventDefault();
             e.stopPropagation();
             if (!e.repeat || action.startsWith('vol')) post(keyTarget, { type: 'AG_KEY', action });

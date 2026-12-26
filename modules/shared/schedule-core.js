@@ -2,7 +2,9 @@
 // Расписание онгоингов без браузера и сети: неделя с понедельника по воскресенье, память о сериях и фильтры.
 // Shikimori отдаёт только следующую серию тайтла: как только серия вышла, запись переключается на серию через неделю.
 // Чтобы вышедшая серия не пропадала из своего дня, фон запоминает каждую серию, которую видел в календаре (remember),
-// а страница показывает запомненное за текущую неделю (weekEntries). Фон: modules/bg-schedule.js, страница: schedule/schedule.js.
+// а страница показывает запомненное за текущую неделю (weekEntries). Вышедший целиком тайтл Shikimori из календаря убирает,
+// а расписание держит его в своём дне недели до начала следующего аниме-сезона (withFinished).
+// Фон: modules/bg-schedule.js, страница: schedule/schedule.js.
 
 (function (root) {
     'use strict';
@@ -23,6 +25,10 @@
     const MIN_STEPS = [0, 6, 6.5, 7, 7.5, 8];
     const SHORT_MINUTES = 10;
     const FRESH_DAYS = 95;
+
+    const SEASON_NAMES = ['winter', 'spring', 'summer', 'fall'];
+    // Прошлый сезон доигрывает в первые дни нового, а ранние премьеры нового выходят в последние дни прошлого
+    const SEASON_EDGE = 14 * DAY;
 
     const nearest = (steps, value) => steps.reduce((best, step) => (Math.abs(step - value) < Math.abs(best - value) ? step : best), steps[0]);
 
@@ -63,6 +69,35 @@
         return monday.getTime();
     }
 
+    /** Начало аниме-сезона: 1 января, апреля, июля или октября по часам зрителя */
+    function seasonStart(now) {
+        const d = new Date(now);
+        return new Date(d.getFullYear(), d.getMonth() - d.getMonth() % 3, 1).getTime();
+    }
+
+    /** Текущий и прошлые сезоны так, как их называет Shikimori: в них начинались тайтлы, которые могли закончиться сейчас */
+    function seasons(now, count = 4) {
+        const d = new Date(now);
+        const current = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
+        return Array.from({ length: count }, (_, i) => `${SEASON_NAMES[(current - i) % 4]}_${Math.floor((current - i) / 4)}`).join(',');
+    }
+
+    const noon = (date) => {
+        const [year, month, day] = String(date || '').split('-').map(Number);
+        return year && month && day ? new Date(year, month - 1, day, 12).getTime() : NaN;
+    };
+
+    /** Когда вышла последняя серия. Shikimori знает эту дату не всегда: тогда считаем по недельному шагу от премьеры */
+    function finaleAt(anime) {
+        const released = noon(anime && anime.releasedOn && anime.releasedOn.date);
+        if (Number.isFinite(released)) return released;
+        const first = noon(anime && anime.airedOn && anime.airedOn.date);
+        const total = (anime && (anime.episodes || anime.episodesAired)) || 0;
+        if (!Number.isFinite(first) || total < 1) return NaN;
+        const d = new Date(first);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * (total - 1), 12).getTime();
+    }
+
     /**
      * Память о сериях: { [id тайтла]: [{ ep, at }] }. Возвращает новую память с сериями из календаря.
      * При первом знакомстве с тайтлом прошлая серия неизвестна: если по недельному шагу она вышла на этой неделе,
@@ -92,8 +127,12 @@
             const before = at - WEEK;
             if (ep > 1 && before >= start && before <= now && !list.some(e => e.ep === ep - 1)) list.push({ ep: ep - 1, at: before, guess: true });
         }
+        const since = seasonStart(now);
         for (const id of Object.keys(out)) {
-            const list = out[id].filter(e => e.at >= start - WEEK).sort((a, b) => a.at - b.at);
+            const sorted = out[id].sort((a, b) => a.at - b.at);
+            // Последний слот сезона помнится до его конца: по нему вышедший целиком тайтл стоит в своём дне
+            const last = sorted[sorted.length - 1];
+            const list = sorted.filter(e => e.at >= start - WEEK || (e === last && e.at >= since));
             // В одном слоте остаётся старшая серия: младший номер там остался от запоздавшего Shikimori
             out[id] = list.filter(e => !list.some(o => o.ep > e.ep && Math.abs(o.at - e.at) < SAME_SLOT)).slice(-MAX_PER_TITLE);
             if (!out[id].length) delete out[id];
@@ -113,6 +152,37 @@
             }
         }
         return entries.sort((a, b) => a.at - b.at || a.id - b.id);
+    }
+
+    /**
+     * Относится ли вышедший тайтл к этому сезону: закончился в нём и не просто доиграл прошлый. Летний с финалом
+     * 2 октября — летний, а начавшийся летом и шедший до конца октября был и в осеннем расписании
+     */
+    function endedThisSeason(title, since) {
+        if (!(title.releasedAt >= since)) return false;
+        return title.releasedAt >= since + SEASON_EDGE || !(noon(title.airedOn) < since - SEASON_EDGE);
+    }
+
+    /**
+     * Добавляет к сериям недели тайтлы, которые в этом сезоне вышли целиком. finished — их сведения с releasedAt.
+     * День и час берутся из памяти расписания, а без неё по дате финала. Такие записи помечены done
+     */
+    function withFinished(entries, finished, seen, now) {
+        const since = seasonStart(now);
+        const monday = new Date(weekStart(now));
+        const ended = new Map((finished || []).filter(t => endedThisSeason(t, since) && t.releasedAt < now + 2 * DAY).map(t => [t.id, t]));
+        const inWeek = new Set((entries || []).map(e => e.id));
+        const out = (entries || []).map(e => (ended.has(e.id) && e.ep >= ended.get(e.id).ep ? { ...e, done: true } : e));
+        for (const title of ended.values()) {
+            if (inWeek.has(title.id)) continue;
+            const slot = ((seen && seen[title.id]) || []).reduce((best, e) => (!best || e.at > best.at ? e : best), null);
+            const when = new Date(slot ? slot.at : title.releasedAt);
+            const day = (when.getDay() + 6) % 7;
+            // Час неизвестен: тайтл встаёт в конец дня
+            const at = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + day, slot ? when.getHours() : 23, slot ? when.getMinutes() : 59).getTime();
+            out.push({ ...title, at, day, done: true });
+        }
+        return out.sort((a, b) => a.at - b.at || a.id - b.id);
     }
 
     /** Признаки тайтла для фильтров */
@@ -151,5 +221,5 @@
         return true;
     }
 
-    root.AgSchedule = { DEFAULT_FILTERS, LONG_STEPS, MIN_STEPS, DAY, WEEK, filters, isChinese, weekStart, remember, weekEntries, flags, passes };
+    root.AgSchedule = { DEFAULT_FILTERS, LONG_STEPS, MIN_STEPS, DAY, WEEK, filters, isChinese, weekStart, seasonStart, seasons, finaleAt, remember, weekEntries, withFinished, flags, passes };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

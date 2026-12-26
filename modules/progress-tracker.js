@@ -26,6 +26,7 @@
     const MIN_RESUME_SEC = 10; // первые секунды продолжать незачем
     const HISTORY_AFTER_SEC = 60; // открыл и сразу ушёл — это ещё не просмотр
     const FINISHED_RATIO = 0.9; // досмотренная серия при новом запуске идёт сначала
+    const RESTART_RATIO = 0.2; // зритель снова в начале серии: следующий досмотр — новый просмотр
     const SHARED_WAIT_MS = 1500; // дольше плеер общее место не ждёт: отвечаем тем, что помнит сам сайт
 
     // Участки [начало, конец] без пересечений: один и тот же кусок серии дважды не считается
@@ -172,7 +173,7 @@
             let watched = watchedEpisodes.get(key);
             if (!watched) {
                 const saved = readSaved()[key];
-                watched = { ranges: Array.isArray(saved?.ranges) ? saved.ranges : [], position: Number(saved?.position) || 0, stamp: Number(saved?.ts) || 0, dirty: false, done: false };
+                watched = { ranges: Array.isArray(saved?.ranges) ? saved.ranges : [], position: Number(saved?.position) || 0, stamp: Number(saved?.ts) || 0, dirty: false, done: false, logged: !!saved?.logged };
                 watchedEpisodes.set(key, watched);
             }
             return watched;
@@ -184,7 +185,7 @@
                 if (!watched.dirty) continue;
                 watched.dirty = false;
                 changes[key] = watched.ranges.length > 0 || watched.position > 0
-                    ? { ranges: watched.ranges, position: watched.position, ts: watched.at || Date.now() }
+                    ? { ranges: watched.ranges, position: watched.position, ts: watched.at || Date.now(), ...(watched.logged ? { logged: true } : {}) }
                     : null;
             }
             if (Object.keys(changes).length > 0) writeSaved(changes);
@@ -288,6 +289,29 @@
             } catch (e) {}
         };
 
+        // Дневник просмотра: досмотренная серия записывается и без Shikimori, и без найденного номера тайтла.
+        // Пока зритель не начал серию заново, второй записи нет: возврат к последним минутам назавтра не новый просмотр
+        const writeDiary = async (episode, watched, seconds) => {
+            if (watched.logged) return;
+            watched.logged = true;
+            watched.dirty = true;
+            const started = generation;
+            const url = location.href;
+            try {
+                const poster = pagePoster();
+                const info = await adapter.getTitleInfo();
+                if (destroyed || started !== generation || !info || !info.title) throw new Error('No title');
+                const anime = await resolveShikiId(info).catch(() => null);
+                if (destroyed || started !== generation) throw new Error('Title changed');
+                await window.agSendMessage({
+                    action: 'diary_add',
+                    item: { id: anime ? anime.id : null, episode: String(episode), russian: info.title, name: info.origTitle, poster, url, seconds: Math.round(seconds) }
+                });
+            } catch (e) {
+                watched.logged = false;
+            }
+        };
+
         const commitEpisode = async (episode, watched) => {
             const started = generation;
             const info = await adapter.getTitleInfo();
@@ -387,6 +411,11 @@
                     }
                 }
                 st.lastTime = ev.currentTime;
+                // Серию начали сначала: досмотренная ещё раз попадёт в дневник снова
+                if (longEnough && watched.logged && ev.currentTime < st.duration * RESTART_RATIO) {
+                    watched.logged = false;
+                    watched.dirty = true;
+                }
                 // Перемотать может только наш скрипт в плеере, поэтому место берём из его сообщений
                 if (ev.stream === 'ag' && longEnough) {
                     opened = true;
@@ -419,6 +448,7 @@
             const reachedEnd = longEnough && st.lastTime !== null && st.lastTime / st.duration >= WATCHED_RATIO;
 
             if (reallyWatched && (reachedEnd || ev.ended)) {
+                writeDiary(episode, watched, st.duration);
                 commitEpisode(episode, watched).catch(() => {});
             }
         };
