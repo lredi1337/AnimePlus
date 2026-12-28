@@ -6,7 +6,7 @@ const { JSDOM } = require('jsdom');
 const read = file => fs.readFileSync(path.join(__dirname,'../home',file),'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function setup(t, data = {}, suffix = '') {
+async function setup(t, data = {}, suffix = '', send) {
     const dom = new JSDOM(read('home.html'), {url:'https://extension.test/home/home.html' + suffix, runScripts:'outside-only'});
     const w = dom.window;
     t.after(() => w.close());
@@ -21,6 +21,8 @@ async function setup(t, data = {}, suffix = '') {
         }}, onChanged:{addListener(fn){ listeners.push(fn); }}},
         runtime:{sendMessage: async msg => {
             w.lastMessage = msg;
+            const own = await send?.(msg);
+            if (own) return own;
             return {results:[{url:'https://animego.me/anime/title'},{url:'https://example.org/'},{url:'https://jut-su.net/title'}]};
         }}
     };
@@ -29,6 +31,47 @@ async function setup(t, data = {}, suffix = '') {
     await tick();
     return {w,$};
 }
+
+// Ссылка из окна расширения со страницы сайта ведёт сразу в карточку, а не в поиск
+const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
+const fromSite = '?q=' + encodeURIComponent('Тетрадь смерти') + '&name=Death+Note&name=' + encodeURIComponent('Тетрадь смерти') + '&year=2006&kind=tv';
+
+test('Home: по названиям со страницы сайта сразу открывается карточка',async t => {
+    const sent = [];
+    const {$} = await setup(t,{},fromSite,msg => {
+        sent.push(msg);
+        return msg.action === 'resolve_shikimori_id' && {id:1535};
+    });
+    await settle();
+    const asked = sent.find(m => m.action === 'resolve_shikimori_id');
+    assert.deepEqual([...asked.titles],['Death Note','Тетрадь смерти']);
+    assert.equal(asked.year,'2006');
+    assert.equal(asked.kind,'tv');
+    assert.equal($('dialog').open,true);
+    assert.equal($('#name').textContent,'Тетрадь смерти');
+    assert.equal($('input').value,'');
+});
+
+test('Home: тайтл вне каталога открывается по ID с названием из Shikimori',async t => {
+    let cards = 0;
+    const {$} = await setup(t,{},'?anime=999999&q=x',msg => {
+        if (msg.action !== 'get_anime_card') return null;
+        cards++;
+        return {anime:{id:999999,name:'New Show',russian:'Новинка',screenshots:[],genres:[]}};
+    });
+    await settle();
+    assert.equal($('dialog').open,true);
+    assert.equal($('#name').textContent,'Новинка');
+    assert.equal(cards,1,'подробности запрошены один раз');
+});
+
+test('Home: тайтл не опознан — остаётся обычный поиск по названию',async t => {
+    const {$} = await setup(t,{},fromSite,msg => msg.action === 'resolve_shikimori_id' && {id:null});
+    await settle();
+    assert.ok(!$('dialog').open);
+    assert.equal($('input').value,'Тетрадь смерти');
+    assert.equal($('#catalog b').textContent,'Тетрадь смерти');
+});
 
 test('Home: explain recommendations, exclude known items and persist dismissals',async t => {
     const data = {ag_watch_history:[{id:1535,russian:'Тетрадь смерти'}]};

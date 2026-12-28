@@ -32,7 +32,7 @@ const TOP = Array.from({ length: 3 }, (_, i) => ({
     image: { original: i === 0 ? '/assets/globals/missing_original.jpg' : `/system/animes/original/${100 + i}.jpg` }
 }));
 
-async function startRuntime({ url, html, settings = {} }) {
+async function startRuntime({ url, html, settings = {}, prepare }) {
     const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
     Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, set(v) { this.textContent = v; }, configurable: true });
@@ -74,6 +74,7 @@ async function startRuntime({ url, html, settings = {} }) {
     };
     w.fetch = async () => ({ ok: false, json: async () => ({}) });
 
+    prepare?.(w);
     for (const f of FILES) w.eval(read(f));
     await w.AgProviders.start();
     return { w, sent, store };
@@ -179,6 +180,21 @@ test('runtime на yammyanime.club: Kodik, значок, Топ, мост пле
     await tick(600);
     assert.ok(dockOf(doc), 'значок вернулся');
     assert.equal(doc.querySelectorAll('ag-fox-dock').length, 1);
+    w.close();
+});
+
+test('runtime: окно расширения получает названия, год и тип для ссылки на карточку', async () => {
+    let listeners;
+    const { w } = await startRuntime({
+        url: 'https://yammyanime.club/catalog/item/monolog-farmacevta-3-sezon-c1',
+        html: read('tests/fixtures/yammy_club-title.html'),
+        prepare: (win) => { listeners = []; win.chrome.runtime.onMessage.addListener = fn => listeners.push(fn); }
+    });
+    const reply = await new Promise(resolve => listeners.forEach(fn => fn({ type: 'AG_GET_PAGE_INFO' }, {}, resolve)));
+    assert.ok(reply.title);
+    assert.ok(reply.titles.includes(reply.title));
+    for (const key of ['year', 'kind']) assert.equal(typeof reply[key], 'string');
+    assert.ok('shikimoriId' in reply);
     w.close();
 });
 

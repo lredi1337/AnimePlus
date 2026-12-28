@@ -130,12 +130,29 @@ test('пустой ответ списка очищает кэшированны
     w.close();
 });
 
-test('Library: open season search from active title without guessing its ID', async ()=>{
-    const w=await openPopup({page:{title:'Повелитель II & III'}});
+test('Library: ссылка на карточку несёт названия страницы, ID не угадывается в окне', async ()=>{
+    const w=await openPopup({page:{title:'Повелитель II & III',titles:['Overlord II','Повелитель II & III'],year:'2018',kind:'tv'}});
     try {
         const link=await waitFor(()=>w.document.querySelector('#currentLibrary17[href]'));
-        assert.equal(new URL(link.href).searchParams.get('q'),'Повелитель II & III');
+        const query=new URL(link.href).searchParams;
+        assert.equal(query.get('q'),'Повелитель II & III');
+        assert.deepEqual(query.getAll('name'),['Overlord II','Повелитель II & III']);
+        assert.equal(query.get('year'),'2018');
+        assert.equal(query.get('kind'),'tv');
+        assert.equal(query.has('anime'),false);
         assert.equal(link.hidden,false);
+        assert.equal(w.agCardHref,link.getAttribute('href'));
+    } finally { w.close(); }
+});
+
+test('Library: ID тайтла со страницы сайта идёт в ссылку сразу', async ()=>{
+    const w=await openPopup({page:{title:'Повелитель',shikimoriId:29803,titles:['Overlord']}});
+    try {
+        const link=await waitFor(()=>w.document.querySelector('#currentLibrary17[href]'));
+        const query=new URL(link.href).searchParams;
+        assert.equal(query.get('anime'),'29803');
+        assert.equal(query.has('name'),false);
+        assert.equal(w.document.getElementById('liveSave').getAttribute('href'),link.getAttribute('href'));
     } finally { w.close(); }
 });
 

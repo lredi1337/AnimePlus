@@ -121,7 +121,8 @@
             const live=$('liveCard');
             $('liveTitle').textContent=info.title||'Текущая серия';
             $('liveMeta').textContent=info.meta||AgSites.byUrl(tab.url)?.name;
-            $('liveSave').href='../home/home.html?q='+encodeURIComponent(info.title||'');
+            // Ссылка со сведениями со страницы точнее названия из плеера (popup.js)
+            $('liveSave').href=window.agCardHref||'../home/home.html?q='+encodeURIComponent(info.title||'');
             $('liveSave').hidden=!info.title;
             $('liveTime').textContent=format(info.time)+' / '+format(info.duration);
             $('liveProgress').style.width=Math.min(100,100*info.time/info.duration)+'%';

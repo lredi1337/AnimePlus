@@ -34,6 +34,18 @@ test('Popup 17: each destination has a label, only one visible screen, no histor
     assert.equal(tabs[1].getAttribute('aria-pressed'),'true');
 });
 
+// Строчная ссылка с рамкой при переносе названия рвала рамку на два куска
+test('Библиотека: кнопка добавления с рамкой остаётся блоком, скрытая не показывается', async t => {
+    const {w,el} = await setup(t,{});
+    const style = w.document.createElement('style');
+    style.textContent = read('popup/navigation.css');
+    w.document.head.append(style);
+    const link = el('currentLibrary17');
+    assert.equal(w.getComputedStyle(link).display,'none');
+    link.hidden = false;
+    assert.equal(w.getComputedStyle(link).display,'block');
+});
+
 test('Поп-ап: полный набор действий в Обзоре, логотип ведёт в Home', async t => {
     const history = [1,2,3,4,5].map(id => ({id,russian:'Тайтл '+id,url:'https://animego.me/anime/'+id}));
     const {w} = await setup(t,{ag_watch_history:history});

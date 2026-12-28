@@ -109,7 +109,9 @@
             if (request.type !== 'AG_GET_PAGE_INFO') return false;
             provider.getTitleInfo()
                 .then(info => sendResponse(info
-                    ? { title: info.title, origTitle: info.origTitle, episode: provider.getEpisode(request.episode), siteId: site.id }
+                    // titles, year, kind и ID нужны окну расширения для ссылки сразу на карточку тайтла
+                    ? { title: info.title, origTitle: info.origTitle, episode: provider.getEpisode(request.episode), siteId: site.id,
+                        shikimoriId: info.shikimoriId || null, titles: info.titles || [], year: info.year || '', kind: info.kind || '' }
                     : { title: null, origTitle: null, episode: '1', siteId: site.id }))
                 .catch(() => sendResponse({ title: null, origTitle: null, episode: '1', siteId: site.id }));
             return true;

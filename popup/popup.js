@@ -188,9 +188,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const currentLibrary = document.getElementById('currentLibrary17');
                 const pageTitle = response.title || response.origTitle;
                 if (currentLibrary && pageTitle && (!response.siteId || response.siteId === currentSite.id)) {
-                    currentLibrary.href = '../home/home.html?q=' + encodeURIComponent(pageTitle.slice(0,120));
-                    currentLibrary.textContent = 'Выбрать сезон и добавить · ' + pageTitle;
+                    // Home открывает карточку по ID, а без него узнаёт ID по названиям; q — запасной поиск
+                    const query = new URLSearchParams({ q: pageTitle.slice(0,120) });
+                    if (response.shikimoriId) query.set('anime', response.shikimoriId);
+                    else {
+                        const names = response.titles?.length ? response.titles : [response.origTitle, response.title];
+                        for (const name of names.filter(Boolean).slice(0,6)) query.append('name', name.slice(0,200));
+                        if (response.year) query.set('year', response.year);
+                        if (response.kind) query.set('kind', response.kind);
+                    }
+                    window.agCardHref = '../home/home.html?' + query;
+                    currentLibrary.href = window.agCardHref;
+                    currentLibrary.textContent = 'Открыть карточку · ' + pageTitle;
                     currentLibrary.hidden = false;
+                    const liveSave = document.getElementById('liveSave');
+                    if (liveSave) liveSave.href = window.agCardHref;
                 }
                 if (response.title) {
                     const header = document.getElementById('anime-info-header');

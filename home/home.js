@@ -767,11 +767,46 @@
         if (retain && window.scrollY !== y) window.scrollTo(0,y);
     }
 
+    // Карточка по ссылке: ?anime=ID или названия со страницы сайта (name, year, kind), ID по ним узнаёт фон.
+    // Не получилось — обычный поиск по q
+    async function openRequested(params) {
+        let id = Number(params.get('anime'));
+        const names = params.getAll('name').slice(0,6).map(n => n.slice(0,200));
+        if (!id && !names.length) return;
+        const known = () => catalog.byId?.get(id) || library[id] || recent.find(t => Number(t.id) === id);
+        if (!known()) $('#title').textContent = 'Открываю карточку…';
+        let item;
+        try {
+            if (!id) {
+                const reply = await chrome.runtime.sendMessage({action:'resolve_shikimori_id',titles:names,
+                    year:params.get('year') || '',kind:params.get('kind') || ''});
+                id = Number(reply?.id);
+            }
+            if (AgLibrary.valid(id)) item = known() || await fetchCard(id);
+        } catch {}
+        // Пока ждали, зритель сам начал искать или открыл другую карточку
+        if ($('input').value || dialog.open) return;
+        if (!item) $('input').value = (params.get('q') || '').slice(0,120);
+        search();
+        if (item) choose(item);
+    }
+    // Тайтла нет ни в каталоге, ни у зрителя: название и постер берём из Shikimori
+    async function fetchCard(id) {
+        const reply = await chrome.runtime.sendMessage({action:'get_anime_card',id,deferFranchise:true});
+        const anime = reply?.anime;
+        if (Number(anime?.id) !== id || !(anime.russian || anime.name)) return null;
+        infoCache.set(id,{until:Date.now()+300000,promise:Promise.resolve(reply)});
+        return {id,ru:anime.russian,en:anime.name,year:anime.year,kind:anime.kind,
+            poster:anime.poster,score:anime.score,eps:anime.episodes};
+    }
+
     $('#more').onclick = () => more();
     speak();
     AgSites.ready.then(async () => {
         await Promise.all([refresh(),loadLibrary()]);
-        $('input').value = (new URLSearchParams(location.search).get('q') || '').slice(0,120);
+        const params = new URLSearchParams(location.search);
+        // Ссылка на карточку не заполняет поиск: q нужен ей только на случай неудачи
+        $('input').value = params.has('anime') || params.has('name') ? '' : (params.get('q') || '').slice(0,120);
         $('input').oninput = () => search();
         window.addEventListener('hashchange', () => {
             $('input').value = '';
@@ -792,10 +827,6 @@
         }
         search();
         if (!catalog.length && !onShelf()) $('#title').textContent = 'Не удалось загрузить каталог';
-        const id = Number(new URLSearchParams(location.search).get('anime'));
-        const requested = id && (catalog.byId?.get(id) || library[id] || recent.find(t => Number(t.id) === id));
-        if (requested) {
-            choose(requested);
-        }
+        await openRequested(params);
     });
 })();
