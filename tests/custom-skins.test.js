@@ -77,6 +77,20 @@ test('копия встроенной темы собирается из тех 
     assert.equal(view.presetOf('islands').bar, 'plates');
 });
 
+test('убранные кнопки: общий выбор действует в любой теме, без него — выбор из своей темы', () => {
+    const root = new JSDOM('<div class="root"></div>').window.document.querySelector('.root');
+    const mine = { id: 'custom-1', name: 'Моя', values: { hide: ['clock'] } };
+    view.paintSkin(root, { playerSkin: 'glass', playerHide: ['clips', 'settings', 'чужое'] });
+    assert.equal(root.dataset.skin, 'glass');
+    assert.equal(root.dataset.hide, 'clips', '«Настройки» убрать нельзя');
+    view.paintSkin(root, { playerSkin: 'glass', playerHide: [] });
+    assert.equal(root.dataset.hide, undefined, 'кнопка вернулась');
+    view.paintSkin(root, { playerSkin: 'custom-1', custom_skins: [mine], playerHide: null });
+    assert.equal(root.dataset.hide, 'clock', 'сохранённые раньше темы не меняются');
+    view.paintSkin(root, { playerSkin: 'custom-1', custom_skins: [mine], playerHide: ['skip'] });
+    assert.equal(root.dataset.hide, 'skip');
+});
+
 test('стили есть у каждого варианта каждого блока', () => {
     for (const key of ['bar', 'title', 'center', 'panel', 'size']) {
         for (const option of view.KNOBS[key].options.filter(o => o !== view.DEFAULTS[key])) {

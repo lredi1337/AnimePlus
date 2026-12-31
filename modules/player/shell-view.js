@@ -199,6 +199,13 @@
         const v = cleanValues(raw && raw.values !== undefined ? raw.values : raw);
         return v.bar !== 'full' || v.title === 'card' || v.center === 'plate';
     }
+    /** Убранные кнопки: общий выбор зрителя для всех тем, а пока его нет — то, что спрятано в самой теме */
+    function hiddenOf(settings) {
+        const s = settings || {};
+        if (Array.isArray(s.playerHide)) return HIDEABLE.filter(id => s.playerHide.includes(id));
+        const raw = Array.isArray(s.custom_skins) ? s.custom_skins.find(x => x && x.id === s.playerSkin) : null;
+        return raw ? cleanCustom(raw).values.hide : [];
+    }
     const LAYOUT_ATTRS =['bar', 'title', 'center', 'panel', 'size', 'labels', 'thumb', 'hide'];
 
     /** Ставит тему из настроек на корень оболочки: встроенную или свою (атрибуты и переменные). Прежние значения снимаются */
@@ -211,6 +218,8 @@
         const id = custom ? 'custom' : (SKINS.some(x => x.id === s.playerSkin) ? s.playerSkin : SKINS[0].id);
         const vars = custom ? customVars(custom) : {};
         const layout = custom ? layoutOf(custom) : {};
+        const hidden = hiddenOf(s);
+        if (custom || hidden.length) layout.hide = hidden.join(' ');
         const key = id + JSON.stringify(vars) + JSON.stringify(layout);
         if (rootEl.dataset.paint === key) return false;
         for (const name of (rootEl.dataset.vars || '').split(',').filter(Boolean)) rootEl.style.removeProperty(name);
@@ -772,7 +781,7 @@
         for (const b of skips) b.style.right = `${right + w + 12}px`;
     }
 
-    const api = { placeWindow, MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, paintSkin, icon, STYLE, TEMPLATE };
+    const api = { placeWindow, MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, hiddenOf, paintSkin, icon, STYLE, TEMPLATE };
     root.AgShellView = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

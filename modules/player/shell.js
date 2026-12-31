@@ -1261,7 +1261,13 @@
         }
 
         // Список плееров приходит от сайта позже подсказок, поэтому подходящие считаем на каждом шаге
-        const guideTipFits = (t) => !t.when || t.when();
+        // О кнопке, которую зритель убрал, лиса не рассказывает
+        const HIDE_ID = { '.jump': 'skip' };
+        const guideTipFits = (t) => {
+            const target = t.anchor || t.target;
+            const id = HIDE_ID[target] || (/^\[data-act="(\w+)"\]$/.exec(target) || [])[1];
+            return !(rootEl.dataset.hide || '').split(' ').includes(id) && (!t.when || t.when());
+        };
 
         function showGuideTip(tip, tips) {
             const live = tips.filter(guideTipFits);

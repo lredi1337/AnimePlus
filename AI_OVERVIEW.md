@@ -231,6 +231,7 @@ AnimePlus-main/
   showDBL: true,                      // Двойной клик (по краям — перемотка, по центру — FS)
   playerSkin: 'compact',              // Тема оболочки плеера: id из AgShellView.SKINS или id своей темы, выбор на странице настроек
   playerWindows: 'side',              // Окна плеера: 'side' — панелью сбоку, 'popup' — окошком у нажатой кнопки
+  playerHide: null,                   // Убранные кнопки плеера (AgShellView.HIDEABLE), в любой теме; null — действует hide своей темы
   custom_skins: [],                   // Свои темы из редактора: { id, name, base, values }; base — встроенная тема, values — ручки (AgShellView.KNOBS)
   
   // Расписание: фильтры зрителя, значения по умолчанию в modules/shared/schedule-core.js (DEFAULT_FILTERS)

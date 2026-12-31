@@ -94,7 +94,7 @@ test('у лисы разные позы, а неизвестная не лома
 
 const PLAYER = `<!doctype html><html><head><title>Тайтл</title></head><body class="serial active-player player-is-ready"><div class="serial-series-box"><select><option value="1" selected>1 серия</option><option value="2">2 серия</option></select></div><div class="serial-translations-box"><select><option value="1" selected>A</option><option value="2">B</option></select></div><div class="fp-player"><video class="fp-engine"></video></div></body></html>`;
 
-async function mountShell(seen = false, { clip = false, clipSeen } = {}) {
+async function mountShell(seen = false, { clip = false, clipSeen, settings = {} } = {}) {
     const dom = new JSDOM(PLAYER, { url: 'https://kodikplayer.com/serial/1/a/720p', runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window;
     w.chrome = { storage: { local: { get: async () => ({}), set: async () => {} } } };
@@ -105,7 +105,7 @@ async function mountShell(seen = false, { clip = false, clipSeen } = {}) {
     const marks = [];
     let done = 0;
     const shell = w.AgPlayerShell.create({
-        getSettings: () => ({ voice_priority_list: [] }),
+        getSettings: () => ({ voice_priority_list: [], ...settings }),
         patchSettings: async () => {},
         getTimings: () => ({ op: { start: 0, end: 0 }, ed: { start: 0, end: 0 } }),
         nav() {}, toggleFs() {}, onVoicePicked() {},
@@ -164,6 +164,19 @@ test('бесшовная смена: новичок видит её в подс�
     assert.ok(!marks.includes('panel'));
     box.querySelector('.go').click();
     assert.ok(!sh.querySelector('.panel').classList.contains('on'));
+    shell.destroy();
+});
+
+test('об убранных кнопках лиса не рассказывает и их панели не открывает', async () => {
+    const { sh, shell } = await mountShell(false, { clip: true, settings: { playerHide: ['skip', 'voices', 'clips'] } });
+    const box = sh.querySelector('.guide');
+    const texts = [];
+    while (!box.hidden && texts.length < 15) {
+        texts.push(box.querySelector('p').textContent);
+        box.querySelector('.go').click();
+    }
+    assert.ok(texts.length >= 4);
+    assert.ok(!texts.some(t => /89 секунд|озвучек|без перерыва|ножницами/.test(t)), texts.join(' | '));
     shell.destroy();
 });
 

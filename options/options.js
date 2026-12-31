@@ -58,7 +58,7 @@
 
     // ---------- Оформление плеера ----------
     // Превью собирается из тех же стилей и разметки, что и оболочка в плеере, поэтому всегда совпадает с ней
-    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, placeWindow, barColorUsed } = window.AgShellView;
+    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, placeWindow, barColorUsed, hiddenOf } = window.AgShellView;
     // Крупное превью размером с обычный плеер на сайте, миниатюры как плеер на весь экран
     const STAGE_W = 784;
     const THUMB_W = 1120;
@@ -257,8 +257,34 @@
         pickWindows(next).then(() => $('winChoice').querySelector(`[data-windows="${next}"]`).focus());
     });
 
+    // ---------- Какие кнопки показывать ----------
+    // Общий выбор для всех тем (playerHide). «Настройки» и пустое место не убираются
+    const BTN_LIST = [
+        ...BAR_ITEMS.filter(x => x.hide).map(x => ({ id: x.id, name: x.id === 'skip' ? 'Перемотка +89' : x.name })),
+        { id: 'pip', name: 'Картинка в картинке' }
+    ];
+    const BTN_ICON = { skip: 'skip', vol: 'vol', episodes: 'list', voices: 'mic', players: 'screen', clips: 'scissors', full: 'full', pip: 'pip' };
+    $('btnList').replaceChildren(...BTN_LIST.map(({ id, name }) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn-show';
+        b.dataset.id = id;
+        b.innerHTML = `${BTN_ICON[id] ? icon(BTN_ICON[id]) : ''}<span>${esc(name)}</span>`;
+        b.addEventListener('click', () => {
+            const hide = hiddenOf(settings);
+            save({ playerHide: hide.includes(id) ? hide.filter(x => x !== id) : [...hide, id] }).then(renderSkins);
+        });
+        return b;
+    }));
+
     const renderSkins = () => {
         const now = currentEntry();
+        const hidden = hiddenOf(settings);
+        for (const b of $('btnList').children) {
+            const shown = !hidden.includes(b.dataset.id);
+            b.setAttribute('aria-pressed', String(shown));
+            b.title = shown ? 'Видна. Нажмите, чтобы убрать' : 'Убрана. Нажмите, чтобы вернуть';
+        }
         if (!stage) {
             // Переключатели в превью начинают с настоящих значений зрителя
             const s = settings;
@@ -294,7 +320,7 @@
         // Список перестраивается, только когда меняется набор тем или своя тема
         const list = $('skinList');
         const all = entries();
-        const sig = JSON.stringify(all.map(e => [e.id, e.name, e.custom ? e.custom.values : null]));
+        const sig = JSON.stringify([settings.playerHide, all.map(e => [e.id, e.name, e.custom ? e.custom.values : null])]);
         if (list.dataset.sig !== sig) {
             list.dataset.sig = sig;
             list.replaceChildren();
@@ -322,7 +348,7 @@
                 // Рамка уже на странице: ширина нужна, чтобы уменьшить оболочку
                 list.appendChild(b);
                 const shadow = mount(frame, SKINS[0].id, THUMB_W);
-                paintSkin(shadow.querySelector('.root'), { playerSkin: e.id, custom_skins: e.custom ? [e.custom] : [] });
+                paintSkin(shadow.querySelector('.root'), { playerSkin: e.id, playerHide: settings.playerHide, custom_skins: e.custom ? [e.custom] : [] });
             }
         }
         for (const b of list.children) {
@@ -530,7 +556,8 @@
         if (on) showEdTab(0);
     };
     const openEditor = (next, title) => {
-        draft = { id: next.id, name: next.name, values: cleanValues(next.values) };
+        // Убранные кнопки общие для всех тем: правка начинается с нынешнего выбора и при сохранении меняет его же
+        draft = { id: next.id, name: next.name, values: { ...cleanValues(next.values), hide: [...hiddenOf(settings)] } };
         deleteArmed = false;
         $('edTitle').textContent = title;
         fillEditor();
@@ -583,7 +610,7 @@
         else list.push(clean);
         draft = null;
         showEditor(false);
-        save({ custom_skins: list, playerSkin: id }).then(renderSkins);
+        save({ custom_skins: list, playerSkin: id, playerHide: clean.values.hide }).then(renderSkins);
     });
     renderSkins();
 
@@ -1096,6 +1123,7 @@
         ['watch','Мои клипы','clipGuide','скачать фрагмент mp4 клип видео'],
         ['look','Оформление','look-title','тема цвета стиль светлая тёмная'],
         ['player','Вид плеера','skin-title','скин управление кнопки превью'],
+        ['player','Кнопки плеера','btnPickTitle','убрать скрыть спрятать кнопку клипы ножницы 89 озвучка серии звук картинка в картинке'],
         ['voice','Озвучка','voice-title','приоритет студия автовыбор'],
         ['keys','Клавиши','keys-title','комбинации горячие перемотка'],
         ['random','Случайное аниме','random-title','фильтры жанры рейтинг'],

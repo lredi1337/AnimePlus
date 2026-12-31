@@ -492,7 +492,7 @@ a.btn {
 .skin-create .hint { margin: 0; }
 
 /* Во время правки список тем убран, превью и ручки стоят рядом: превью прилипает и всегда на виду */
-.card.editing .skins, .card.editing .skin-create, .card.editing .skin-actions, .card.editing .stage-hint, .card.editing .win-pick, .card.editing .win-pick + .list-head { display: none; }
+.card.editing .skins, .card.editing .skin-create, .card.editing .skin-actions, .card.editing .stage-hint, .card.editing .btn-pick, .card.editing .win-pick, .card.editing .win-pick + .list-head { display: none; }
 .card.editing .skin-work { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: start; gap: 20px; margin-top: 0; }
 .card.editing .skin-stage { position: sticky; top: 16px; }
 
@@ -549,12 +549,13 @@ a.btn {
 .strip-head small { color: var(--ap-text-2); font-size: var(--ap-fs-sm); }
 .strip { display: flex; gap: 4px; padding: 5px; background: #0b0d12; border-radius: var(--ap-radius); touch-action: none; user-select: none; }
 .strip .chip {
-    flex: none;
+    /* В узкой полосе сжимаются все кнопки, а не вылезает последняя: меньше содержимого кнопка не становится */
+    flex: 0 1 34px;
     gap: 4px;
     height: 34px;
-    min-width: 34px;
+    min-width: min-content;
     justify-content: center;
-    padding: 0 8px;
+    padding: 0 4px;
     color: var(--ap-text);
     font: inherit;
     font-size: var(--ap-fs-sm);
@@ -565,13 +566,45 @@ a.btn {
     cursor: grab;
     transition: background .12s, opacity .12s, box-shadow .12s;
 }
-.strip .chip svg { width: 17px; height: 17px; }
+.strip .chip svg { flex: none; width: 17px; height: 17px; }
 .strip .chip:hover { background: var(--ap-hover); border-color: var(--ap-line-strong); }
-.strip .chip.gap { flex: 1; min-width: 60px; overflow: hidden; white-space: nowrap; color: var(--ap-text-3, var(--ap-text-2)); font-weight: 400; background: transparent; border: 1px dashed var(--ap-line-strong); }
+.strip .chip.gap { flex: 1 1 60px; min-width: 16px; overflow: hidden; white-space: nowrap; color: var(--ap-text-3, var(--ap-text-2)); font-weight: 400; background: transparent; border: 1px dashed var(--ap-line-strong); }
 .strip .chip.off { opacity: .4; text-decoration: line-through; background: transparent; border-style: dashed; }
 .strip .chip.dragging { position: relative; z-index: 1; opacity: 1; background: var(--ap-hover); box-shadow: 0 0 0 1px var(--ap-accent), 0 6px 16px rgba(0, 0, 0, .4); }
+.btn-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-show {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 11px;
+    color: var(--ap-text);
+    font: inherit;
+    font-size: var(--ap-fs-md);
+    font-weight: 600;
+    background: var(--ap-bg);
+    border: var(--ap-bw, 1px) solid var(--ap-line-strong);
+    border-radius: var(--ap-radius-sm);
+    cursor: pointer;
+}
+.btn-show svg { flex: none; width: 17px; height: 17px; }
+.btn-show:hover { background: var(--ap-hover); }
+.btn-show[aria-pressed="false"] { color: var(--ap-text-2); background: transparent; border-style: dashed; }
+.btn-show[aria-pressed="false"] span { text-decoration: line-through; }
+.btn-show[aria-pressed="false"] svg { opacity: .5; }
+.btn-show:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
+.btn-note { display: block; margin-top: 8px; color: var(--ap-text-2); font-size: var(--ap-fs-sm); }
 .strip .chip:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
 .strip.sorting, .strip.sorting * { cursor: grabbing !important; }
+/* Узкое окно: кнопки мельче, у «+89» остаётся только подпись */
+.ed-strip { container-type: inline-size; }
+@container (max-width: 360px) {
+    .strip { gap: 2px; padding: 4px; }
+    .strip .chip { flex-basis: 26px; padding: 0 1px; font-size: 11px; }
+    .strip .chip svg { width: 15px; height: 15px; }
+    .strip .chip[data-id="skip"] svg { display: none; }
+    .strip .chip.gap { min-width: 10px; }
+}
 
 @media (max-width: 980px) {
     .card.editing .skin-work { grid-template-columns: minmax(0, 1fr); }

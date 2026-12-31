@@ -110,8 +110,14 @@
                             <div class="preview" id="skinPreview"></div>
                             <!-- Порядок кнопок во время правки: полоса повторяет нижнюю панель плеера -->
                             <div class="ed-strip" id="edStrip" hidden>
-                                <div class="strip-head"><b>Кнопки нижней панели</b><small>Перетащите кнопку на новое место. Нажатие прячет её или возвращает.</small></div>
+                                <div class="strip-head"><b>Кнопки нижней панели</b><small>Перетащите кнопку на новое место. Нажатие убирает её или возвращает, во всех темах.</small></div>
                                 <div class="strip" id="edOrder" role="list" aria-label="Порядок кнопок нижней панели"></div>
+                            </div>
+                            <!-- Какие кнопки показывать: общий выбор для всех тем -->
+                            <div class="ed-strip btn-pick">
+                                <div class="strip-head"><b id="btnPickTitle">Кнопки плеера</b><small>Нажмите, чтобы убрать ненужную или вернуть. Действует в любой теме. Перемотка, звук и полный экран остаются на клавишах.</small></div>
+                                <div class="btn-list" id="btnList" role="group" aria-labelledby="btnPickTitle"></div>
+                                <small class="btn-note">«Настройки» остаются всегда: там качество, скорость и автопропуск.</small>
                             </div>
                             <p class="hint stage-hint">Превью нажимается: панели открываются как в плеере, но ничего не меняют. Открытые вкладки перекрасятся сразу.</p>
                         </div>

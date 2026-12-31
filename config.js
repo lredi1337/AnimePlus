@@ -17,6 +17,8 @@
         playerSkin: 'compact',
         // Как в плеере открываются окна: 'side' — панелью сбоку, 'popup' — окошком у нажатой кнопки
         playerWindows: 'side',
+        // Убранные кнопки плеера (id из AgShellView.HIDEABLE), в любой теме. null — зритель ещё не выбирал: действует выбор из своей темы
+        playerHide: null,
         // Свои темы из редактора на странице настроек: [{ id, name, base, values }], проверяет AgShellView.cleanCustom
         custom_skins: [],
         // Фильтры расписания (schedule/schedule.js): значения по умолчанию и разбор в modules/shared/schedule-core.js

@@ -677,6 +677,38 @@ test('конструктор: части сочетаются свободно, 
     w.close();
 });
 
+test('кнопки плеера: убираются одним нажатием в любой теме, выбор переживает смену темы и правку', async () => {
+    const { w, doc, store } = await openPage({ playerSkin: 'glass' });
+    const button = (id) => doc.querySelector(`#btnList [data-id="${id}"]`);
+    assert.equal(button('settings'), null, '«Настройки» убрать нельзя');
+    assert.equal(button('clips').getAttribute('aria-pressed'), 'true');
+    button('clips').click();
+    await tick();
+    assert.deepEqual([...store.ag_settings.playerHide], ['clips']);
+    assert.equal(store.ag_settings.playerSkin, 'glass', 'своя тема для этого не нужна');
+    assert.equal(button('clips').getAttribute('aria-pressed'), 'false');
+    assert.equal(stageRoot(doc).dataset.hide, 'clips');
+    doc.querySelector('#skinList [data-skin="cinema"]').click();
+    await tick();
+    assert.equal(stageRoot(doc).dataset.hide, 'clips');
+    // Редактор темы показывает и меняет тот же выбор, «Отмена» его не трогает
+    doc.getElementById('skinCopy').click();
+    assert.ok(chip(doc, 'clips').classList.contains('off'));
+    chip(doc, 'clips').click();
+    doc.getElementById('edCancel').click();
+    await tick();
+    assert.equal(stageRoot(doc).dataset.hide, 'clips');
+    doc.getElementById('skinCopy').click();
+    chip(doc, 'clips').click();
+    chip(doc, 'skip').click();
+    doc.getElementById('edSave').click();
+    await tick();
+    assert.deepEqual([...store.ag_settings.playerHide], ['skip']);
+    assert.equal(button('clips').getAttribute('aria-pressed'), 'true');
+    assert.equal(button('skip').getAttribute('aria-pressed'), 'false');
+    w.close();
+});
+
 // В jsdom нет раскладки: кнопки полосы стоят в ряд по 50 px, место кнопки — её место в полосе
 function layoutChips(doc) {
     for (const el of doc.querySelectorAll('#edOrder .chip')) {
