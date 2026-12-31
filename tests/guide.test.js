@@ -168,7 +168,7 @@ test('бесшовная смена: новичок видит её в подс�
 });
 
 test('об убранных кнопках лиса не рассказывает и их панели не открывает', async () => {
-    const { sh, shell } = await mountShell(false, { clip: true, settings: { playerHide: ['skip', 'voices', 'clips'] } });
+    const { sh, shell } = await mountShell(false, { clip: true, settings: { playerHide: ['skip', 'clips'] } });
     const box = sh.querySelector('.guide');
     const texts = [];
     while (!box.hidden && texts.length < 15) {
@@ -176,7 +176,7 @@ test('об убранных кнопках лиса не рассказывае�
         box.querySelector('.go').click();
     }
     assert.ok(texts.length >= 4);
-    assert.ok(!texts.some(t => /89 секунд|озвучек|без перерыва|ножницами/.test(t)), texts.join(' | '));
+    assert.ok(!texts.some(t => /89 секунд|ножницами/.test(t)), texts.join(' | '));
     shell.destroy();
 });
 

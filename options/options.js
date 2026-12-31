@@ -58,7 +58,7 @@
 
     // ---------- Оформление плеера ----------
     // Превью собирается из тех же стилей и разметки, что и оболочка в плеере, поэтому всегда совпадает с ней
-    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, placeWindow, barColorUsed, hiddenOf } = window.AgShellView;
+    const { SKINS, BAR_ITEMS, CUSTOM_MAX, STYLE, TEMPLATE, icon, cleanCustom, cleanValues, presetOf, paintSkin, placeWindow, barColorUsed, hiddenOf, orderOf } = window.AgShellView;
     // Крупное превью размером с обычный плеер на сайте, миниатюры как плеер на весь экран
     const STAGE_W = 784;
     const THUMB_W = 1120;
@@ -226,10 +226,10 @@
     let deleteArmed = false;
 
     // Превью показывает правку сразу, а без правки — выбранную тему
-    const paintStage = () => {
+    const paintStage = (order) => {
         const root = stage.querySelector('.root');
         if (draft) paintSkin(root, { playerWindows: settings.playerWindows, playerSkin: '__draft', custom_skins: [{ id: '__draft', name: draft.name, values: draft.values }] });
-        else paintSkin(root, settings);
+        else paintSkin(root, order ? { ...barNow(), playerOrder: order } : barNow());
         placeWindow(root, openPanel);
     };
 
@@ -257,34 +257,135 @@
         pickWindows(next).then(() => $('winChoice').querySelector(`[data-windows="${next}"]`).focus());
     });
 
-    // ---------- Какие кнопки показывать ----------
-    // Общий выбор для всех тем (playerHide). «Настройки» и пустое место не убираются
-    const BTN_LIST = [
-        ...BAR_ITEMS.filter(x => x.hide).map(x => ({ id: x.id, name: x.id === 'skip' ? 'Перемотка +89' : x.name })),
-        { id: 'pip', name: 'Картинка в картинке' }
-    ];
-    const BTN_ICON = { skip: 'skip', vol: 'vol', episodes: 'list', voices: 'mic', players: 'screen', clips: 'scissors', full: 'full', pip: 'pip' };
-    $('btnList').replaceChildren(...BTN_LIST.map(({ id, name }) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'btn-show';
-        b.dataset.id = id;
-        b.innerHTML = `${BTN_ICON[id] ? icon(BTN_ICON[id]) : ''}<span>${esc(name)}</span>`;
-        b.addEventListener('click', () => {
-            const hide = hiddenOf(settings);
-            save({ playerHide: hide.includes(id) ? hide.filter(x => x !== id) : [...hide, id] }).then(renderSkins);
+    // ---------- Кнопки плеера ----------
+    // Полоса под превью повторяет нижнюю панель: кнопку перетаскивают мышью или стрелками влево-вправо, нажатие прячет её
+    // или возвращает. Промежуток делит панель на левую и правую группу. Выбор общий для всех тем (playerOrder, playerHide)
+    const CHIP_FACE = { skip: [icon('skip'), '+89'], clock: [null, '7:42'], vol: [icon('vol')], episodes: [icon('list'), 'Серии', true], voices: [icon('mic'), 'Озвучка', true], players: [icon('screen'), 'Плеер', true], clips: [icon('scissors'), 'Клипы', true], settings: [icon('gear')], full: [icon('full')] };
+    const chipsOf = () => [...$('barOrder').children];
+    const chipOf = (id) => $('barOrder').querySelector(`[data-id="${id}"]`);
+    let justDragged = false;
+    let chipDragging = false;
+    // Нажатия идут быстрее записи: показываем сразу, а пишем по очереди, чтобы одна запись не затёрла другую
+    let barPending = {};
+    let barQueue = Promise.resolve();
+    const barNow = () => ({ ...settings, ...barPending });
+    const saveBar = (patch) => {
+        barPending = { ...barPending, ...patch };
+        const mine = barPending;
+        renderSkins();
+        barQueue = barQueue.then(() => save(patch)).then(() => {
+            if (barPending === mine) barPending = {};
+            renderSkins();
         });
-        return b;
-    }));
+    };
+    const toggleButton = (id) => {
+        const hide = hiddenOf(barNow());
+        saveBar({ playerHide: hide.includes(id) ? hide.filter(x => x !== id) : [...hide, id] });
+    };
+
+    const renderBar = () => {
+        if (chipDragging) return;
+        const order = orderOf(barNow());
+        const hide = hiddenOf(barNow());
+        $('pipShow').checked = !hide.includes('pip');
+        $('barReset').hidden = !hide.length && order.join() === BAR_ITEMS.map(x => x.id).join();
+        const strip = $('barOrder');
+        const sig = JSON.stringify([order, hide]);
+        if (strip.dataset.sig === sig) return;
+        strip.dataset.sig = sig;
+        const focused = strip.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+        strip.replaceChildren(...order.map((id) => {
+            const item = BAR_ITEMS.find(x => x.id === id);
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `chip${id === 'gap' ? ' gap' : ''}`;
+            b.dataset.id = id;
+            b.setAttribute('role', 'listitem');
+            const shown = !hide.includes(id);
+            b.classList.toggle('off', !shown);
+            if (item.hide) b.setAttribute('aria-pressed', String(shown));
+            const state = item.hide ? (shown ? 'видна, нажмите, чтобы убрать' : 'убрана, нажмите, чтобы вернуть') : 'видна всегда';
+            b.title = `${item.name}: ${state}`;
+            b.setAttribute('aria-label', `${item.name}, ${state}. Стрелки влево и вправо меняют место`);
+            if (id === 'gap') b.innerHTML = '<span>пусто</span>';
+            else {
+                const [svg, text, label] = CHIP_FACE[id];
+                b.innerHTML = `${svg || ''}${text ? `<span${label ? ' class="label"' : ''}>${esc(text)}</span>` : ''}`;
+            }
+            b.addEventListener('pointerdown', (e) => {
+                if (e.button === 0) startChipDrag(b, e);
+            });
+            return b;
+        }));
+        if (focused) chipOf(focused).focus();
+    };
+
+    function startChipDrag(chip, down) {
+        const strip = $('barOrder');
+        const startX = down.clientX;
+        let dragging = false;
+        const move = (e) => {
+            if (!dragging) {
+                if (Math.abs(e.clientX - startX) < DRAG_START_PX) return;
+                dragging = chipDragging = true;
+                chip.classList.add('dragging');
+                strip.classList.add('sorting');
+            }
+            e.preventDefault();
+            // Кнопка встаёт перед первой соседней, чья середина правее указателя, иначе в конец
+            const before = chipsOf().filter(c => c !== chip).find(c => {
+                const r = c.getBoundingClientRect();
+                return e.clientX < r.left + r.width / 2;
+            });
+            if (before ? chip.nextElementSibling !== before : strip.lastElementChild !== chip) {
+                strip.insertBefore(chip, before || null);
+                paintStage(chipsOf().map(c => c.dataset.id));
+            }
+        };
+        const up = () => {
+            document.removeEventListener('pointermove', move);
+            document.removeEventListener('pointerup', up);
+            document.removeEventListener('pointercancel', up);
+            if (!dragging) return;
+            chipDragging = false;
+            chip.classList.remove('dragging');
+            strip.classList.remove('sorting');
+            // Щелчок, которым закончилось перетаскивание, кнопку не прячет
+            justDragged = true;
+            setTimeout(() => { justDragged = false; }, 0);
+            const order = chipsOf().map(c => c.dataset.id);
+            strip.dataset.sig = JSON.stringify([order, hiddenOf(barNow())]);
+            if (order.join() !== orderOf(barNow()).join()) saveBar({ playerOrder: order });
+        };
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
+    }
+
+    $('barOrder').addEventListener('click', (e) => {
+        const chip = e.target.closest('.chip');
+        if (!chip || justDragged) return;
+        const item = BAR_ITEMS.find(x => x.id === chip.dataset.id);
+        if (item.hide) toggleButton(item.id);
+        else if (item.id !== 'gap') showStatus(`«${item.name}»: эту кнопку убрать нельзя`);
+    });
+    $('barOrder').addEventListener('keydown', (e) => {
+        const chip = e.target.closest('.chip');
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+        if (!chip || !step) return;
+        e.preventDefault();
+        const order = orderOf(barNow());
+        const i = order.indexOf(chip.dataset.id);
+        const j = i + step;
+        if (j < 0 || j >= order.length) return;
+        [order[i], order[j]] = [order[j], order[i]];
+        saveBar({ playerOrder: order });
+    });
+    $('pipShow').addEventListener('change', () => toggleButton('pip'));
+    $('barReset').addEventListener('click', () => saveBar({ playerOrder: BAR_ITEMS.map(x => x.id), playerHide: [] }));
 
     const renderSkins = () => {
         const now = currentEntry();
-        const hidden = hiddenOf(settings);
-        for (const b of $('btnList').children) {
-            const shown = !hidden.includes(b.dataset.id);
-            b.setAttribute('aria-pressed', String(shown));
-            b.title = shown ? 'Видна. Нажмите, чтобы убрать' : 'Убрана. Нажмите, чтобы вернуть';
-        }
         if (!stage) {
             // Переключатели в превью начинают с настоящих значений зрителя
             const s = settings;
@@ -299,6 +400,7 @@
                 }
             });
         }
+        renderBar();
         // Тема меняется на том же превью: открытая панель остаётся, темы удобно сравнивать
         paintStage();
         for (const b of $('winChoice').children) {
@@ -320,7 +422,7 @@
         // Список перестраивается, только когда меняется набор тем или своя тема
         const list = $('skinList');
         const all = entries();
-        const sig = JSON.stringify([settings.playerHide, all.map(e => [e.id, e.name, e.custom ? e.custom.values : null])]);
+        const sig = JSON.stringify([barNow().playerOrder, barNow().playerHide, all.map(e => [e.id, e.name, e.custom ? e.custom.values : null])]);
         if (list.dataset.sig !== sig) {
             list.dataset.sig = sig;
             list.replaceChildren();
@@ -348,7 +450,7 @@
                 // Рамка уже на странице: ширина нужна, чтобы уменьшить оболочку
                 list.appendChild(b);
                 const shadow = mount(frame, SKINS[0].id, THUMB_W);
-                paintSkin(shadow.querySelector('.root'), { playerSkin: e.id, playerHide: settings.playerHide, custom_skins: e.custom ? [e.custom] : [] });
+                paintSkin(shadow.querySelector('.root'), { playerSkin: e.id, playerOrder: barNow().playerOrder, playerHide: barNow().playerHide, custom_skins: e.custom ? [e.custom] : [] });
             }
         }
         for (const b of list.children) {
@@ -400,113 +502,10 @@
         }
     };
 
-    // Порядок кнопок: полоса под превью повторяет нижнюю панель. Кнопку перетаскивают мышью или стрелками
-    // влево-вправо, нажатие прячет её или возвращает. Промежуток делит панель на левую и правую группу
-    const CHIP_FACE = { skip: [icon('skip'), '+89'], clock: [null, '7:42'], vol: [icon('vol')], episodes: [icon('list')], voices: [icon('mic')], players: [icon('screen')], clips: [icon('scissors')], settings: [icon('gear')], full: [icon('full')] };
-    const chipsOf = () => [...$('edOrder').children];
-    const orderFromStrip = () => {
-        draft.values.order = chipsOf().map(c => c.dataset.id);
-        paintStage();
-    };
-    let justDragged = false;
-
-    const renderOrder = () => {
-        $('edOrder').replaceChildren(...draft.values.order.map((id) => {
-            const item = BAR_ITEMS.find(x => x.id === id);
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = `chip${id === 'gap' ? ' gap' : ''}`;
-            b.dataset.id = id;
-            b.setAttribute('role', 'listitem');
-            const shown = !draft.values.hide.includes(id);
-            b.classList.toggle('off', !shown);
-            if (item.hide) b.setAttribute('aria-pressed', String(shown));
-            const state = item.hide ? (shown ? 'видна, нажмите, чтобы спрятать' : 'спрятана, нажмите, чтобы вернуть') : 'видна всегда';
-            b.title = `${item.name}: ${state}`;
-            b.setAttribute('aria-label', `${item.name}, ${state}. Стрелки влево и вправо меняют место`);
-            if (id === 'gap') b.innerHTML = '<span>пусто</span>';
-            else {
-                const [svg, text] = CHIP_FACE[id];
-                b.innerHTML = `${svg || ''}${text ? `<span>${esc(text)}</span>` : ''}`;
-            }
-            b.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                startChipDrag(b, e);
-            });
-            return b;
-        }));
-    };
-
-    function startChipDrag(chip, down) {
-        const strip = $('edOrder');
-        const startX = down.clientX;
-        let dragging = false;
-        const move = (e) => {
-            if (!dragging) {
-                if (Math.abs(e.clientX - startX) < DRAG_START_PX) return;
-                dragging = true;
-                chip.classList.add('dragging');
-                strip.classList.add('sorting');
-            }
-            e.preventDefault();
-            // Кнопка встаёт перед первой соседней, чья середина правее указателя, иначе в конец
-            const before = chipsOf().filter(c => c !== chip).find(c => {
-                const r = c.getBoundingClientRect();
-                return e.clientX < r.left + r.width / 2;
-            });
-            if (before ? chip.nextElementSibling !== before : strip.lastElementChild !== chip) {
-                strip.insertBefore(chip, before || null);
-                orderFromStrip();
-            }
-        };
-        const up = () => {
-            document.removeEventListener('pointermove', move);
-            document.removeEventListener('pointerup', up);
-            document.removeEventListener('pointercancel', up);
-            if (!dragging) return;
-            chip.classList.remove('dragging');
-            strip.classList.remove('sorting');
-            // Щелчок, которым закончилось перетаскивание, кнопку не прячет
-            justDragged = true;
-            setTimeout(() => { justDragged = false; }, 0);
-        };
-        document.addEventListener('pointermove', move);
-        document.addEventListener('pointerup', up);
-        document.addEventListener('pointercancel', up);
-    }
-
-    $('edOrder').addEventListener('click', (e) => {
-        const chip = e.target.closest('.chip');
-        if (!chip || !draft || justDragged) return;
-        const id = chip.dataset.id;
-        if (!BAR_ITEMS.find(x => x.id === id).hide) return;
-        const hide = draft.values.hide;
-        draft.values.hide = hide.includes(id) ? hide.filter(x => x !== id) : [...hide, id];
-        renderOrder();
-        $('edOrder').querySelector(`[data-id="${id}"]`).focus();
-        renderSkins();
-    });
-    $('edOrder').addEventListener('keydown', (e) => {
-        const chip = e.target.closest('.chip');
-        const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-        if (!chip || !step || !draft) return;
-        e.preventDefault();
-        const order = draft.values.order;
-        const i = order.indexOf(chip.dataset.id);
-        const j = i + step;
-        if (j < 0 || j >= order.length) return;
-        [order[i], order[j]] = [order[j], order[i]];
-        renderOrder();
-        $('edOrder').querySelector(`[data-id="${order[j]}"]`).focus();
-        renderSkins();
-    });
-
     const fillEditor = () => {
         ED_NAME.value = draft.name;
         for (const [key, id, kind] of FIELDS) kind.set($(id), draft.values[key]);
         $('edThumb').checked = draft.values.thumb === 'always';
-        $('edPip').checked = !draft.values.hide.includes('pip');
-        renderOrder();
         notes();
     };
     const readEditor = () => {
@@ -514,9 +513,6 @@
         const v = draft.values;
         for (const [key, id, kind] of FIELDS) v[key] = kind.get($(id));
         v.thumb = $('edThumb').checked ? 'always' : 'hover';
-        // Кнопки панели прячутся в полосе, «Картинка в картинке» — переключателем
-        v.hide = v.hide.filter(id => id !== 'pip');
-        if (!$('edPip').checked) v.hide.push('pip');
     };
     const ED_NAME = $('edName');
 
@@ -551,13 +547,12 @@
     // Во время правки превью и ручки стоят рядом (класс editing у карточки), список тем убран
     const showEditor = (on) => {
         $('skinEditor').hidden = !on;
-        $('edStrip').hidden = !on;
         $('skinEditor').closest('.card').classList.toggle('editing', on);
         if (on) showEdTab(0);
     };
     const openEditor = (next, title) => {
-        // Убранные кнопки общие для всех тем: правка начинается с нынешнего выбора и при сохранении меняет его же
-        draft = { id: next.id, name: next.name, values: { ...cleanValues(next.values), hide: [...hiddenOf(settings)] } };
+        // Порядок и набор кнопок настраиваются отдельно, под превью: тема берёт нынешние и в правке их не меняет
+        draft = { id: next.id, name: next.name, values: { ...cleanValues(next.values), order: orderOf(barNow()), hide: hiddenOf(barNow()) } };
         deleteArmed = false;
         $('edTitle').textContent = title;
         fillEditor();
@@ -610,7 +605,7 @@
         else list.push(clean);
         draft = null;
         showEditor(false);
-        save({ custom_skins: list, playerSkin: id, playerHide: clean.values.hide }).then(renderSkins);
+        save({ custom_skins: list, playerSkin: id }).then(renderSkins);
     });
     renderSkins();
 
@@ -656,6 +651,7 @@
     window.agOnSettingsChange((fresh) => {
         settings = fresh;
         renderWatch();
+        renderBar();
         renderLook();
     });
 
@@ -1123,7 +1119,7 @@
         ['watch','Мои клипы','clipGuide','скачать фрагмент mp4 клип видео'],
         ['look','Оформление','look-title','тема цвета стиль светлая тёмная'],
         ['player','Вид плеера','skin-title','скин управление кнопки превью'],
-        ['player','Кнопки плеера','btnPickTitle','убрать скрыть спрятать кнопку клипы ножницы 89 озвучка серии звук картинка в картинке'],
+        ['player','Кнопки плеера','btnPickTitle','убрать скрыть спрятать порядок переставить перетащить кнопку клипы ножницы 89 озвучка серии звук картинка в картинке'],
         ['voice','Озвучка','voice-title','приоритет студия автовыбор'],
         ['keys','Клавиши','keys-title','комбинации горячие перемотка'],
         ['random','Случайное аниме','random-title','фильтры жанры рейтинг'],

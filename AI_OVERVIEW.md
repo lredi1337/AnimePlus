@@ -1,3 +1,7 @@
+# Anime+ 17.1.3 · 31 декабря 2026
+
+«Кнопки плеера» на странице «Вид плеера»: порядок (`playerOrder`) и скрытие (`playerHide`) общие для всех тем, `null` — как в самой теме (`AgShellView.orderOf`, `hiddenOf`). «Серии», «Озвучка», «Плеер» и «Настройки» не прячутся (`BAR_ITEMS[].hide`). В редакторе темы остался только внешний вид. Подсказки лисы об убранных кнопках пропускаются.
+
 # Anime+ 17.1.2 · 28 декабря 2026
 
 «Открыть карточку» в окне расширения ведёт в Home сразу к тайтлу: `?anime=ID`, а без ID на странице `?name=…&year=…&kind=…` (ID узнаёт `resolve_shikimori_id`), `q` — запасной поиск. `AG_GET_PAGE_INFO` отдаёт `shikimoriId`, `titles`, `year`, `kind`.
@@ -232,6 +236,7 @@ AnimePlus-main/
   playerSkin: 'compact',              // Тема оболочки плеера: id из AgShellView.SKINS или id своей темы, выбор на странице настроек
   playerWindows: 'side',              // Окна плеера: 'side' — панелью сбоку, 'popup' — окошком у нажатой кнопки
   playerHide: null,                   // Убранные кнопки плеера (AgShellView.HIDEABLE), в любой теме; null — действует hide своей темы
+  playerOrder: null,                  // Порядок кнопок нижней панели (AgShellView.BAR_ITEMS), в любой теме; null — порядок самой темы
   custom_skins: [],                   // Свои темы из редактора: { id, name, base, values }; base — встроенная тема, values — ручки (AgShellView.KNOBS)
   
   // Расписание: фильтры зрителя, значения по умолчанию в modules/shared/schedule-core.js (DEFAULT_FILTERS)

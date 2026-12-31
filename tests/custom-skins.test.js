@@ -24,6 +24,7 @@ test('проверка значений: битое и чужое заменяе
     assert.deepEqual(v.hide, [], '«Настройки» спрятать нельзя');
     assert.equal(v.labels, true);
     assert.equal('extra' in v, false);
+    assert.deepEqual(view.cleanValues({ hide: ['episodes', 'clock'] }).hide, ['clock'], 'в старой теме остальные убранные кнопки остаются убранными');
     assert.equal(view.cleanCustom(null), null);
     assert.equal(view.cleanCustom({ name: '  ' }).name, 'Моя тема');
     assert.equal(view.cleanCustom({ name: 'x'.repeat(80) }).name.length, 30);
@@ -80,15 +81,28 @@ test('копия встроенной темы собирается из тех 
 test('убранные кнопки: общий выбор действует в любой теме, без него — выбор из своей темы', () => {
     const root = new JSDOM('<div class="root"></div>').window.document.querySelector('.root');
     const mine = { id: 'custom-1', name: 'Моя', values: { hide: ['clock'] } };
-    view.paintSkin(root, { playerSkin: 'glass', playerHide: ['clips', 'settings', 'чужое'] });
+    view.paintSkin(root, { playerSkin: 'glass', playerHide: ['clips', 'settings', 'episodes', 'voices', 'players', 'чужое'] });
     assert.equal(root.dataset.skin, 'glass');
-    assert.equal(root.dataset.hide, 'clips', '«Настройки» убрать нельзя');
+    assert.equal(root.dataset.hide, 'clips', '«Серии», «Озвучку», «Плеер» и «Настройки» убрать нельзя');
     view.paintSkin(root, { playerSkin: 'glass', playerHide: [] });
     assert.equal(root.dataset.hide, undefined, 'кнопка вернулась');
     view.paintSkin(root, { playerSkin: 'custom-1', custom_skins: [mine], playerHide: null });
     assert.equal(root.dataset.hide, 'clock', 'сохранённые раньше темы не меняются');
     view.paintSkin(root, { playerSkin: 'custom-1', custom_skins: [mine], playerHide: ['skip'] });
     assert.equal(root.dataset.hide, 'skip');
+});
+
+test('порядок кнопок: общий выбор действует в любой теме, битый не ломает панель', () => {
+    const root = new JSDOM('<div class="root"></div>').window.document.querySelector('.root');
+    const order = ['full', ...view.BAR_ITEMS.map(x => x.id).filter(id => id !== 'full')];
+    view.paintSkin(root, { playerSkin: 'glass', playerOrder: order });
+    assert.equal(root.style.getPropertyValue('--ord-full'), '0');
+    view.paintSkin(root, { playerSkin: 'glass', playerOrder: null });
+    assert.equal(root.style.getPropertyValue('--ord-full'), '', 'у встроенной темы порядок разметки');
+    assert.deepEqual(view.orderOf({ playerOrder: ['skip', 'чужое'] }), view.BAR_ITEMS.map(x => x.id));
+    const mine = { id: 'custom-1', name: 'Моя', values: { order: [...order].reverse() } };
+    assert.equal(view.orderOf({ playerSkin: 'custom-1', custom_skins: [mine] }).at(-1), 'full', 'порядок старой своей темы цел');
+    assert.equal(view.orderOf({ playerSkin: 'custom-1', custom_skins: [mine], playerOrder: order })[0], 'full');
 });
 
 test('стили есть у каждого варианта каждого блока', () => {

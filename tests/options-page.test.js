@@ -634,7 +634,7 @@ test('своя тема: правка сохраняется в неё же, у�
     w.close();
 });
 
-test('конструктор: части сочетаются свободно, порядок кнопок меняется, лишние прячутся', async () => {
+test('конструктор: части сочетаются свободно, кнопки в редакторе не настраиваются', async () => {
     const { w, doc, store } = await openPage({});
     // Зритель сначала открывает раздел «Вид плеера»: в скрытом разделе фокус не ставится
     w.location.hash = '#player';
@@ -646,85 +646,86 @@ test('конструктор: части сочетаются свободно, 
     }
     const root = stageRoot(doc);
     assert.deepEqual([root.dataset.bar, root.dataset.title, root.dataset.center, root.dataset.panel, root.dataset.size], ['capsule', 'card', 'plate', 'floating', 'large']);
-    // Полоса под превью повторяет нижнюю панель: кнопки слева, промежуток, кнопки справа
-    const strip = doc.getElementById('edOrder');
-    assert.ok(!strip.closest('form'), 'полоса стоит под превью, а не в столбце ручек');
-    assert.ok(!doc.getElementById('edStrip').hidden, 'во время правки полоса видна');
-    assert.deepEqual(chipIds(doc), ['skip', 'clock', 'gap', 'vol', 'episodes', 'voices', 'players', 'clips', 'settings', 'full']);
-    // «Весь экран» в начало с клавиатуры: стрелка влево, пока не станет первой
-    for (let i = 0; i < 9; i++) chip(doc, 'full').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    assert.equal(chipIds(doc)[0], 'full');
-    assert.equal(doc.activeElement.dataset.id, 'full', 'фокус остаётся на передвинутой кнопке');
-    assert.equal(root.style.getPropertyValue('--ord-full'), '0');
-    // Нажатие прячет кнопку и показывает обратно
-    chip(doc, 'clock').click();
-    assert.equal(root.dataset.hide, 'clock');
-    assert.ok(chip(doc, 'clock').classList.contains('off'));
-    assert.equal(chip(doc, 'clock').getAttribute('aria-pressed'), 'false');
-    chip(doc, 'settings').click();
-    chip(doc, 'gap').click();
-    assert.equal(root.dataset.hide, 'clock', '«Настройки» и промежуток не прячутся');
-    doc.getElementById('edPip').checked = false;
-    fire(w, doc.getElementById('edPip'));
-    assert.equal(root.dataset.hide, 'clock pip');
+    assert.equal(doc.querySelector('#skinEditor #barOrder, #edPip'), null, 'порядок и скрытие живут в «Кнопках плеера»');
     doc.getElementById('edSave').click();
     await tick();
     const v = store.ag_settings.custom_skins[0].values;
     assert.equal(v.bar, 'capsule');
-    assert.equal(v.order[0], 'full');
-    assert.deepEqual([...v.hide], ['clock', 'pip']);
-    assert.ok(doc.getElementById('edStrip').hidden, 'после сохранения полоса убрана');
+    assert.equal(store.ag_settings.playerOrder, undefined);
     w.close();
 });
 
-test('кнопки плеера: убираются одним нажатием в любой теме, выбор переживает смену темы и правку', async () => {
+test('кнопки плеера: порядок и скрытие общие для всех тем, сохраняются сразу', async () => {
     const { w, doc, store } = await openPage({ playerSkin: 'glass' });
-    const button = (id) => doc.querySelector(`#btnList [data-id="${id}"]`);
-    assert.equal(button('settings'), null, '«Настройки» убрать нельзя');
-    assert.equal(button('clips').getAttribute('aria-pressed'), 'true');
-    button('clips').click();
-    await tick();
-    assert.deepEqual([...store.ag_settings.playerHide], ['clips']);
+    // Зритель сначала открывает раздел «Вид плеера»: в скрытом разделе фокус не ставится
+    w.location.hash = '#player';
+    w.dispatchEvent(new w.HashChangeEvent('hashchange'));
+    assert.deepEqual(chipIds(doc), ['skip', 'clock', 'gap', 'vol', 'episodes', 'voices', 'players', 'clips', 'settings', 'full']);
+    assert.ok(doc.getElementById('barReset').hidden);
+    // «Весь экран» в начало с клавиатуры, быстрее, чем идёт запись
+    chip(doc, 'full').focus();
+    for (let i = 0; i < 9; i++) chip(doc, 'full').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    assert.equal(chipIds(doc)[0], 'full');
+    assert.equal(doc.activeElement.dataset.id, 'full', 'фокус остаётся на передвинутой кнопке');
+    chip(doc, 'clips').click();
+    for (const id of ['settings', 'episodes', 'voices', 'players', 'gap']) chip(doc, id).click();
+    doc.getElementById('pipShow').click();
+    await tick(80);
+    assert.equal(store.ag_settings.playerOrder[0], 'full');
+    assert.deepEqual([...store.ag_settings.playerHide], ['clips', 'pip'], '«Серии», «Озвучка», «Плеер», «Настройки» и промежуток не прячутся');
     assert.equal(store.ag_settings.playerSkin, 'glass', 'своя тема для этого не нужна');
-    assert.equal(button('clips').getAttribute('aria-pressed'), 'false');
-    assert.equal(stageRoot(doc).dataset.hide, 'clips');
+    assert.ok(chip(doc, 'clips').classList.contains('off'));
+    assert.equal(chip(doc, 'clips').getAttribute('aria-pressed'), 'false');
+    // Другая тема и правка копии: кнопки те же
     doc.querySelector('#skinList [data-skin="cinema"]').click();
     await tick();
-    assert.equal(stageRoot(doc).dataset.hide, 'clips');
-    // Редактор темы показывает и меняет тот же выбор, «Отмена» его не трогает
+    const same = () => {
+        assert.equal(stageRoot(doc).dataset.hide, 'clips pip');
+        assert.equal(stageRoot(doc).style.getPropertyValue('--ord-full'), '0');
+    };
+    same();
     doc.getElementById('skinCopy').click();
-    assert.ok(chip(doc, 'clips').classList.contains('off'));
-    chip(doc, 'clips').click();
-    doc.getElementById('edCancel').click();
-    await tick();
-    assert.equal(stageRoot(doc).dataset.hide, 'clips');
-    doc.getElementById('skinCopy').click();
-    chip(doc, 'clips').click();
-    chip(doc, 'skip').click();
+    same();
     doc.getElementById('edSave').click();
     await tick();
-    assert.deepEqual([...store.ag_settings.playerHide], ['skip']);
-    assert.equal(button('clips').getAttribute('aria-pressed'), 'true');
-    assert.equal(button('skip').getAttribute('aria-pressed'), 'false');
+    same();
+    // Всё обратно одной кнопкой
+    doc.getElementById('barReset').click();
+    await tick();
+    assert.deepEqual([...store.ag_settings.playerHide], []);
+    assert.equal(chipIds(doc)[0], 'skip');
+    assert.ok(doc.getElementById('barReset').hidden);
+    assert.ok(doc.getElementById('pipShow').checked);
+    w.close();
+});
+
+test('кнопки плеера: порядок и скрытие из старой своей темы видны в полосе и не теряются', async () => {
+    const mine = { id: 'custom-7', name: 'Моя', values: { order: ['full', 'settings', 'players', 'voices', 'episodes', 'vol', 'gap', 'clock', 'skip'], hide: ['clock'] } };
+    const { w, doc, store } = await openPage({ playerSkin: 'custom-7', custom_skins: [mine] });
+    assert.deepEqual(chipIds(doc).slice(0, 3), ['full', 'clips', 'settings']);
+    assert.ok(chip(doc, 'clock').classList.contains('off'));
+    chip(doc, 'skip').click();
+    await tick();
+    assert.deepEqual([...store.ag_settings.playerHide].sort(), ['clock', 'skip']);
+    assert.equal(stageRoot(doc).style.getPropertyValue('--ord-full'), '0');
     w.close();
 });
 
 // В jsdom нет раскладки: кнопки полосы стоят в ряд по 50 px, место кнопки — её место в полосе
 function layoutChips(doc) {
-    for (const el of doc.querySelectorAll('#edOrder .chip')) {
+    for (const el of doc.querySelectorAll('#barOrder .chip')) {
         el.getBoundingClientRect = () => {
             const left = [...el.parentNode.children].indexOf(el) * 50;
             return { left, right: left + 46, width: 46, top: 0, bottom: 30, height: 30, x: left, y: 0 };
         };
     }
 }
-const chipIds = (doc) => [...doc.querySelectorAll('#edOrder .chip')].map(c => c.dataset.id);
-const chip = (doc, id) => doc.querySelector(`#edOrder .chip[data-id="${id}"]`);
+const chipIds = (doc) => [...doc.querySelectorAll('#barOrder .chip')].map(c => c.dataset.id);
+const chip = (doc, id) => doc.querySelector(`#barOrder .chip[data-id="${id}"]`);
 const pointerX = (w, el, type, x) => el.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1 }));
 
 test('порядок кнопок: кнопку перетаскивают мышью, превью меняется на лету, нажатие после перетаскивания не прячет', async () => {
     const { w, doc, store } = await openPage({});
-    doc.getElementById('skinCreate').click();
     layoutChips(doc);
     // «Звук» (место 3, x 150–196) тащим влево, в начало
     pointerX(w, chip(doc, 'vol'), 'pointerdown', 170);
@@ -732,6 +733,7 @@ test('порядок кнопок: кнопку перетаскивают мы�
     assert.deepEqual(chipIds(doc).slice(0, 3), ['vol', 'skip', 'clock'], 'кнопка уже стоит на новом месте');
     assert.ok(chip(doc, 'vol').classList.contains('dragging'));
     assert.equal(stageRoot(doc).style.getPropertyValue('--ord-vol'), '0', 'превью показывает новый порядок до отпускания');
+    assert.equal(store.ag_settings.playerOrder, undefined, 'запись только после отпускания');
     pointerX(w, doc, 'pointerup', 5);
     chip(doc, 'vol').click();
     assert.equal(stageRoot(doc).dataset.hide || '', '', 'щелчок, которым закончилось перетаскивание, кнопку не прячет');
@@ -748,9 +750,8 @@ test('порядок кнопок: кнопку перетаскивают мы�
     pointerX(w, doc, 'pointermove', 422);
     pointerX(w, doc, 'pointerup', 422);
     assert.equal(chipIds(doc).at(-1), 'full');
-    doc.getElementById('edSave').click();
     await tick();
-    assert.deepEqual([...store.ag_settings.custom_skins[0].values.order].slice(0, 4), ['vol', 'gap', 'skip', 'clock']);
+    assert.deepEqual([...store.ag_settings.playerOrder].slice(0, 4), ['vol', 'gap', 'skip', 'clock']);
     w.close();
 });
 

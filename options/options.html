@@ -108,16 +108,12 @@
                                 </span>
                             </div>
                             <div class="preview" id="skinPreview"></div>
-                            <!-- Порядок кнопок во время правки: полоса повторяет нижнюю панель плеера -->
-                            <div class="ed-strip" id="edStrip" hidden>
-                                <div class="strip-head"><b>Кнопки нижней панели</b><small>Перетащите кнопку на новое место. Нажатие убирает её или возвращает, во всех темах.</small></div>
-                                <div class="strip" id="edOrder" role="list" aria-label="Порядок кнопок нижней панели"></div>
-                            </div>
-                            <!-- Какие кнопки показывать: общий выбор для всех тем -->
-                            <div class="ed-strip btn-pick">
-                                <div class="strip-head"><b id="btnPickTitle">Кнопки плеера</b><small>Нажмите, чтобы убрать ненужную или вернуть. Действует в любой теме. Перемотка, звук и полный экран остаются на клавишах.</small></div>
-                                <div class="btn-list" id="btnList" role="group" aria-labelledby="btnPickTitle"></div>
-                                <small class="btn-note">«Настройки» остаются всегда: там качество, скорость и автопропуск.</small>
+                            <!-- Кнопки плеера: порядок и какие показывать. Общий выбор для всех тем, полоса повторяет нижнюю панель -->
+                            <div class="btn-pick" id="btnPick">
+                                <div class="strip-head"><b id="btnPickTitle">Кнопки плеера</b><small>Перетащите кнопку на новое место. Нажатие убирает её или возвращает. Для всех тем.</small><button type="button" class="btn ghost" id="barReset" hidden>Вернуть как было</button></div>
+                                <div class="strip" id="barOrder" role="list" aria-labelledby="btnPickTitle"></div>
+                                <label class="ed-row"><span>«Картинка в картинке»<small>Значок в правом верхнем углу</small></span><span class="switch"><input type="checkbox" id="pipShow"><i></i></span></label>
+                                <small class="btn-note">«Серии», «Озвучка», «Плеер» и «Настройки» остаются всегда, их можно только переставить. Перемотка, звук и полный экран работают и с клавиш.</small>
                             </div>
                             <p class="hint stage-hint">Превью нажимается: панели открываются как в плеере, но ничего не меняют. Открытые вкладки перекрасятся сразу.</p>
                         </div>
@@ -158,7 +154,6 @@
                                 <label class="ed-row"><span>Ползунок шкалы виден всегда</span><span class="switch"><input type="checkbox" id="edThumb"><i></i></span></label>
                                 <label class="ed-row"><span>Скругления<small id="edRadiusNote"></small></span><input type="range" id="edRadius" min="0" max="24" step="1"></label>
                                 <label class="ed-row"><span>Толщина шкалы<small id="edRailNote"></small></span><input type="range" id="edRail" min="2" max="8" step="1"></label>
-                                <label class="ed-row"><span>«Картинка в картинке»<small>Значок в правом верхнем углу</small></span><span class="switch"><input type="checkbox" id="edPip"><i></i></span></label>
                                 <label class="ed-row"><span>Шрифт</span><select id="edFont"><option value="system">Системный</option><option value="serif">С засечками</option><option value="mono">Моноширинный</option><option value="wide">Широкий</option></select></label>
                             </fieldset>
 

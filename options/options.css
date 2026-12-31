@@ -542,8 +542,8 @@ a.btn {
 .ed-hint, .ed-warn { display: block; margin: 0 0 6px; color: var(--ap-text-2); font-size: var(--ap-fs-sm); }
 .ed-warn { color: var(--ap-warning); }
 .ed-row.off { opacity: .45; }
-/* Полоса порядка кнопок под превью: повторяет нижнюю панель, промежуток растягивается */
-.ed-strip { margin-top: 12px; padding: 10px 12px 12px; background: var(--ap-raised); border: var(--ap-bw, 1px) solid var(--ap-line-strong); border-radius: var(--ap-radius-lg); }
+/* Полоса кнопок плеера под превью: повторяет нижнюю панель, промежуток растягивается */
+.btn-pick { margin-top: 12px; padding: 10px 12px 12px; background: var(--ap-raised); border: var(--ap-bw, 1px) solid var(--ap-line-strong); border-radius: var(--ap-radius-lg); }
 .strip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
 .strip-head b { font-size: var(--ap-fs-md); font-weight: 700; }
 .strip-head small { color: var(--ap-text-2); font-size: var(--ap-fs-sm); }
@@ -568,36 +568,19 @@ a.btn {
 }
 .strip .chip svg { flex: none; width: 17px; height: 17px; }
 .strip .chip:hover { background: var(--ap-hover); border-color: var(--ap-line-strong); }
+.btn-pick .strip-head { min-height: 28px; align-items: center; }
+.strip-head .btn { height: 28px; margin-left: auto; padding: 0 10px; font-size: var(--ap-fs-sm); }
+.btn-pick .ed-row { margin-top: 8px; border-top: 0; }
 .strip .chip.gap { flex: 1 1 60px; min-width: 16px; overflow: hidden; white-space: nowrap; color: var(--ap-text-3, var(--ap-text-2)); font-weight: 400; background: transparent; border: 1px dashed var(--ap-line-strong); }
 .strip .chip.off { opacity: .4; text-decoration: line-through; background: transparent; border-style: dashed; }
 .strip .chip.dragging { position: relative; z-index: 1; opacity: 1; background: var(--ap-hover); box-shadow: 0 0 0 1px var(--ap-accent), 0 6px 16px rgba(0, 0, 0, .4); }
-.btn-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.btn-show {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 34px;
-    padding: 0 11px;
-    color: var(--ap-text);
-    font: inherit;
-    font-size: var(--ap-fs-md);
-    font-weight: 600;
-    background: var(--ap-bg);
-    border: var(--ap-bw, 1px) solid var(--ap-line-strong);
-    border-radius: var(--ap-radius-sm);
-    cursor: pointer;
-}
-.btn-show svg { flex: none; width: 17px; height: 17px; }
-.btn-show:hover { background: var(--ap-hover); }
-.btn-show[aria-pressed="false"] { color: var(--ap-text-2); background: transparent; border-style: dashed; }
-.btn-show[aria-pressed="false"] span { text-decoration: line-through; }
-.btn-show[aria-pressed="false"] svg { opacity: .5; }
-.btn-show:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
 .btn-note { display: block; margin-top: 8px; color: var(--ap-text-2); font-size: var(--ap-fs-sm); }
 .strip .chip:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 1px; }
 .strip.sorting, .strip.sorting * { cursor: grabbing !important; }
+/* Подписи, как в плеере, пока хватает места */
+@container (max-width: 640px) { .strip .chip .label { display: none; } }
 /* Узкое окно: кнопки мельче, у «+89» остаётся только подпись */
-.ed-strip { container-type: inline-size; }
+.btn-pick { container-type: inline-size; }
 @container (max-width: 360px) {
     .strip { gap: 2px; padding: 4px; }
     .strip .chip { flex-basis: 26px; padding: 0 1px; font-size: 11px; }

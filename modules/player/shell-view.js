@@ -50,15 +50,15 @@
     // как { id, name, values }, выбирается как playerSkin = id. Своего CSS нет: только проверенные значения
     const CUSTOM_MAX = 12;
     // Кнопки нижней панели в порядке разметки: id, подпись в редакторе, можно ли спрятать.
-    // «Настройки» не прячутся: там качество, скорость и автопропуск
+    // Без «Серий», «Озвучки», «Плеера» и «Настроек» (качество, скорость, автопропуск) плеером не воспользоваться: они не прячутся
     const BAR_ITEMS = [
         { id: 'skip', name: '+89', hide: true },
         { id: 'clock', name: 'Время', hide: true },
         { id: 'gap', name: 'Пустое место', hide: false },
         { id: 'vol', name: 'Звук', hide: true },
-        { id: 'episodes', name: 'Серии', hide: true },
-        { id: 'voices', name: 'Озвучка', hide: true },
-        { id: 'players', name: 'Плеер', hide: true },
+        { id: 'episodes', name: 'Серии', hide: false },
+        { id: 'voices', name: 'Озвучка', hide: false },
+        { id: 'players', name: 'Плеер', hide: false },
         { id: 'clips', name: 'Клипы', hide: true },
         { id: 'settings', name: 'Настройки', hide: false },
         { id: 'full', name: 'Весь экран', hide: true }
@@ -97,28 +97,32 @@
     };
     const HEX = /^#[0-9a-f]{6}$/i;
 
+    // Темы и порядок, сохранённые до кнопки «Клипы»: она встаёт перед настройками, порядок зрителя цел
+    const withClips = (x) => {
+        if (!Array.isArray(x) || x.includes('clips') || !x.includes('settings')) return x;
+        const at = x.indexOf('settings');
+        return [...x.slice(0, at), 'clips', ...x.slice(at)];
+    };
+    const orderOk = (x) => Array.isArray(x) && x.length === BAR_ITEMS.length && BAR_ITEMS.every(i => x.includes(i.id));
+
     /** Значения конструктора в проверенном виде: битое и чужое заменяется значением по умолчанию */
     function cleanValues(src) {
         const v = src && typeof src === 'object' ? src : {};
         const out = {};
         for (const [key, knob] of Object.entries(KNOBS)) {
             let x = v[key];
-            // Темы, сохранённые до кнопки «Клипы»: она встаёт перед настройками, порядок зрителя цел
-            if (knob.type === 'order' && Array.isArray(x) && !x.includes('clips') && x.includes('settings')) {
-                const at = x.indexOf('settings');
-                x = [...x.slice(0, at), 'clips', ...x.slice(at)];
-            }
+            if (knob.type === 'order') x = withClips(x);
             let ok = false;
             if (knob.type === 'color') ok = typeof x === 'string' && HEX.test(x);
             else if (knob.type === 'number') ok = typeof x === 'number' && Number.isFinite(x);
             else if (knob.type === 'bool') ok = typeof x === 'boolean';
             else if (knob.type === 'choice') ok = knob.options.includes(x);
-            else if (knob.type === 'order') ok = Array.isArray(x) && x.length === BAR_ITEMS.length && BAR_ITEMS.every(i => x.includes(i.id));
-            else if (knob.type === 'hide') ok = Array.isArray(x) && x.every(id => HIDEABLE.includes(id));
+            else if (knob.type === 'order') ok = orderOk(x);
+            else if (knob.type === 'hide') ok = Array.isArray(x);
             if (!ok) out[key] = Array.isArray(DEFAULTS[key]) ? [...DEFAULTS[key]] : DEFAULTS[key];
             else if (knob.type === 'number') out[key] = Math.min(knob.max, Math.max(knob.min, x));
             else if (knob.type === 'color') out[key] = x.toLowerCase();
-            else if (knob.type === 'hide') out[key] = [...new Set(x)];
+            else if (knob.type === 'hide') out[key] = [...new Set(x)].filter(id => HIDEABLE.includes(id));
             else out[key] = Array.isArray(x) ? [...x] : x;
         }
         return out;
@@ -199,6 +203,14 @@
         const v = cleanValues(raw && raw.values !== undefined ? raw.values : raw);
         return v.bar !== 'full' || v.title === 'card' || v.center === 'plate';
     }
+    /** Порядок кнопок: общий выбор зрителя для всех тем, а пока его нет — порядок самой темы */
+    function orderOf(settings) {
+        const s = settings || {};
+        const own = withClips(s.playerOrder);
+        if (orderOk(own)) return [...own];
+        const raw = Array.isArray(s.custom_skins) ? s.custom_skins.find(x => x && x.id === s.playerSkin) : null;
+        return raw ? cleanCustom(raw).values.order : [...DEFAULTS.order];
+    }
     /** Убранные кнопки: общий выбор зрителя для всех тем, а пока его нет — то, что спрятано в самой теме */
     function hiddenOf(settings) {
         const s = settings || {};
@@ -217,6 +229,7 @@
         const custom = raw ? cleanCustom(raw) : null;
         const id = custom ? 'custom' : (SKINS.some(x => x.id === s.playerSkin) ? s.playerSkin : SKINS[0].id);
         const vars = custom ? customVars(custom) : {};
+        if (custom || Array.isArray(s.playerOrder)) orderOf(s).forEach((item, i) => { vars[`--ord-${item}`] = String(i); });
         const layout = custom ? layoutOf(custom) : {};
         const hidden = hiddenOf(s);
         if (custom || hidden.length) layout.hide = hidden.join(' ');
@@ -530,8 +543,7 @@
         .root[data-labels="off"] .label { display: none; }
         .root[data-thumb="always"] { --thumb-scale: 1; }
         .root[data-hide~="skip"] .bar > .jump, .root[data-hide~="clock"] .bar > .clock, .root[data-hide~="vol"] .bar > .vol,
-        .root[data-hide~="episodes"] .bar > [data-act="episodes"], .root[data-hide~="voices"] .bar > [data-act="voices"],
-        .root[data-hide~="players"] .bar > [data-act="players"], .root[data-hide~="clips"] .bar > [data-act="clips"], .root[data-hide~="full"] .bar > [data-act="full"], .root[data-hide~="pip"] .pip { display: none !important; }
+        .root[data-hide~="clips"] .bar > [data-act="clips"], .root[data-hide~="full"] .bar > [data-act="full"], .root[data-hide~="pip"] .pip { display: none !important; }
 
         /* ---------- Тихий: тонкие линии и обводки вместо заливок ---------- */
         .root[data-skin="minimal"] {
@@ -781,7 +793,7 @@
         for (const b of skips) b.style.right = `${right + w + 12}px`;
     }
 
-    const api = { placeWindow, MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, hiddenOf, paintSkin, icon, STYLE, TEMPLATE };
+    const api = { placeWindow, MANUAL_SKIP_SEC, SKINS, KNOBS, DEFAULTS, BAR_ITEMS, HIDEABLE, CUSTOM_MAX, cleanValues, cleanCustom, presetOf, customVars, layoutOf, barColorUsed, hiddenOf, orderOf, paintSkin, icon, STYLE, TEMPLATE };
     root.AgShellView = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

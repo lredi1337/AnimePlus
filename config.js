@@ -19,6 +19,8 @@
         playerWindows: 'side',
         // Убранные кнопки плеера (id из AgShellView.HIDEABLE), в любой теме. null — зритель ещё не выбирал: действует выбор из своей темы
         playerHide: null,
+        // Порядок кнопок нижней панели (все id из AgShellView.BAR_ITEMS), в любой теме. null — порядок самой темы
+        playerOrder: null,
         // Свои темы из редактора на странице настроек: [{ id, name, base, values }], проверяет AgShellView.cleanCustom
         custom_skins: [],
         // Фильтры расписания (schedule/schedule.js): значения по умолчанию и разбор в modules/shared/schedule-core.js
