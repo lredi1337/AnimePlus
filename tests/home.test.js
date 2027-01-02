@@ -242,7 +242,7 @@ test('Import: only new items selected, conflict requires opt-in, preserves favor
     assert.equal(data.ag_library_v1[1].status,'completed');
     assert.equal(data.ag_library_v1[1].favorite,true);
     assert.equal(data.ag_shared_progress['1#3'].position,47);
-    assert.ok(calls.every(c => ['shiki_get_status','get_shiki_watching_list'].includes(c)));
+    assert.ok(calls.every(c => ['shiki_get_status','get_shiki_watching_list','library_info'].includes(c)));
 });
 
 test('Import: reject account changes and skip records added after comparison', async t => {
@@ -806,4 +806,135 @@ test('Home: размер заголовка адаптируется к назв
         assert.equal(heading.dataset.length,size);
         assert.equal(heading.textContent,russian);
     }
+});
+
+test('Библиотека: чистка пачкой — выбор, диапазон, весь список, смена статуса и удаление',async t => {
+    const records = {};
+    for (let id=900001;id<=900020;id++) records[id]={id,ru:'Тайтл '+id,kind:id%2 ? 'tv' : 'special',status:'completed',updatedAt:id};
+    const data = {ag_library_v1:records,shiki_user:{id:1},ag_library_sync_v1:{owner:1,push:true,at:1,base:{}}};
+    const sent = [];
+    const {w,$} = await setup(t,data,'#library',m => { sent.push(m); });
+    await settle();
+    const tile = i => $('#catalog').children[i];
+    const shift = {shiftKey:true,bubbles:true,cancelable:true};
+    $('#pickMany').click();
+    tile(0).click();
+    assert.ok(!$('dialog').open,'карточка в режиме выбора не открывается');
+    tile(3).dispatchEvent(new w.MouseEvent('click',shift));
+    assert.equal($('#pickCount').textContent,'Выбрано: 4');
+    $('#pickStatus').value = 'planned';
+    $('#pickStatus').onchange({target:$('#pickStatus')});
+    await settle();
+    assert.equal(Object.values(data.ag_library_v1).filter(r => r.status === 'planned').length,4);
+    assert.equal(sent.find(m => m.action === 'library_changed').ids.length,4);
+
+    $('[data-format="special"]').click();
+    $('#pickAll').click();
+    assert.equal($('#pickCount').textContent,'Выбрано: 10');
+    let question = '';
+    w.confirm = text => { question = text; return true; };
+    $('#pickRemove').click();
+    await settle();
+    assert.match(question,/10 тайтлов из библиотеки и из вашего списка Shikimori/);
+    assert.equal(Object.keys(data.ag_library_v1).length,10);
+    assert.equal(sent.find(m => m.action === 'library_removed').records.length,10);
+    $('#pickDone').click();
+    $('[data-format="all"]').click();
+    tile(0).click();
+    assert.equal($('dialog').open,true);
+});
+
+test('Библиотека: сортировка в обе стороны, неизвестное в конце, выбор запоминается',async t => {
+    const row = (id,year,updatedAt) => ({id,ru:'Тайтл '+id,year,kind:'tv',status:'completed',updatedAt});
+    const data = {ag_library_v1:{900001:row(900001,2001,3),900002:row(900002,null,2),900003:row(900003,2015,1)},
+        ag_title_info_v1:{900001:{ts:Date.now(),score:7.1,eps:12,genres:[]},900002:{ts:Date.now(),score:0,eps:0,genres:[]},900003:{ts:Date.now(),score:8.4,eps:3,genres:[]}},
+        ag_library_sync_v1:{scores:{900001:10,900003:4}}};
+    const page = await setup(t,data,'#library');
+    await settle();
+    const ids = ({$}) => [...$('#catalog').children].map(n => Number(n.dataset.id) - 900000).join('');
+    const {$} = page;
+    const sort = k => { $('#sortShelf').value = k; $('#sortShelf').onchange(); };
+    const seen = {};
+    for (const key of ['recent','name','year','score','mine','eps']) {
+        sort(key);
+        seen[key] = [ids(page)];
+        $('#sortDir').click();
+        seen[key].push(ids(page));
+    }
+    assert.deepEqual(seen,{recent:['123','321'],name:['123','321'],year:['312','132'],score:['312','132'],mine:['132','312'],eps:['132','312']});
+    sort('score');
+    assert.match($('#sortDir').title,/^Сначала низкий/);
+    assert.match($('#catalog small').textContent,/★ 7\.10/);
+    await settle();
+    const again = await setup(t,data,'#library');
+    await settle();
+    assert.equal(again.$('#sortShelf').value,'score');
+    assert.equal(ids(again),'132');
+});
+
+test('Библиотека: фильтры по жанрам, годам, рейтингу и своей оценке',async t => {
+    const info = (score,year,...genres) => ({ts:Date.now(),score,year,eps:12,genres});
+    const row = id => ({id,ru:'Тайтл '+id,kind:'tv',status:id === 900004 ? 'planned' : 'completed',updatedAt:id});
+    const data = {ag_library_v1:Object.fromEntries([1,2,3,4].map(i => [900000+i,row(900000+i)])),
+        ag_title_info_v1:{900001:info(9.1,1999,'Драма','Космос'),900002:info(7.5,2010,'Драма'),900003:info(5.2,2020,'Комедия'),900004:info(8.2,2021,'Комедия','Драма')},
+        ag_library_sync_v1:{scores:{900001:10}}};
+    const {$} = await setup(t,data,'#library');
+    await settle();
+    const ids = () => [...$('#catalog').children].map(n => Number(n.dataset.id) - 900000).sort().join('');
+    const genre = name => $('[data-genre="'+name+'"]').click();
+    const set = (id,value) => { $('#'+id).value = value; $('#'+id).oninput(); };
+    $('#filterToggle').click();
+    genre('Драма');
+    assert.equal(ids(),'124');
+    assert.match($('[data-list="completed"]').textContent,/2$/,'счётчики списков учитывают фильтры');
+    genre('Комедия');
+    assert.equal(ids(),'4');
+    genre('Комедия');
+    assert.equal(ids(),'12','второе нажатие исключает жанр');
+    assert.equal($('#filterToggle').textContent,'Фильтры · 2');
+    $('#clearFilters').click();
+    assert.equal(ids(),'1234');
+    set('yearFrom','2010'); set('yearTo','2020');
+    assert.equal(ids(),'23');
+    $('#clearFilters').click();
+    set('minScore','8');
+    assert.equal(ids(),'14');
+    set('minScore','-6');
+    assert.equal(ids(),'3');
+    set('minScore',''); set('myScore','9');
+    assert.equal(ids(),'1');
+    set('myScore','none');
+    assert.equal(ids(),'234');
+});
+
+test('Home: редкое спрятано в меню, пустые списки и лишние заголовки не показаны',async t => {
+    const row = (id,status,kind) => ({id,ru:'Тайтл '+id,year:2010,kind,status,updatedAt:id});
+    const data = {ag_library_v1:{900001:row(900001,'completed','tv'),900002:row(900002,'watching','movie')}};
+    const {w,$} = await setup(t,data,'#library');
+    await settle();
+    const shown = [...w.document.querySelectorAll('#filters button')].filter(b => !b.hidden).map(b => b.dataset.list);
+    assert.deepEqual(shown,['all','watching','completed']);
+    assert.equal($('#shelfCount').textContent,'2');
+    assert.equal($('.results-head').hidden,true);
+    assert.deepEqual([...w.document.querySelectorAll('#catalog small')].map(x => x.textContent),['Фильм · 2010 · Смотрю','2010']);
+    $('[data-format="movie"]').click();
+    assert.equal($('.results-head').hidden,false);
+    assert.equal($('#title').textContent,'Найдено · 1');
+    assert.equal($('#filterToggle').textContent,'Фильтры · 1');
+
+    const list = $('#shelfMenuList'), press = (sel,key) => $(sel).dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true}));
+    $('#shelfMenu').click();
+    assert.equal(list.hidden,false);
+    press('#pickMany','Escape');
+    assert.equal(list.hidden,true);
+    $('#shelfMenu').click();
+    $('#homeMenu').click();
+    assert.equal(list.hidden,true,'открыто только одно меню');
+    assert.equal($('#homeMenuList').hidden,false);
+    $('#title').click();
+    assert.equal($('#homeMenuList').hidden,true);
+    $('#shelfMenu').click();
+    $('#pickMany').click();
+    assert.equal(list.hidden,true);
+    assert.equal($('#pickBar').hidden,false);
 });

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="../modules/looks/fonts.css">
 <link rel="stylesheet" href="home.css">
 <link rel="stylesheet" href="../modules/shared/clip-beta.css">
+<link rel="stylesheet" href="../modules/shared/library-sync.css">
 <link rel="stylesheet" href="../modules/looks/home.css">
 <script src="../modules/shared/look.js"></script>
 <script defer src="../modules/shared/sites.js"></script>
@@ -17,6 +18,7 @@
 <script defer src="../modules/shared/ui-kit.js"></script>
 <script defer src="../modules/shared/pick-core.js"></script>
 <script defer src="../modules/shared/library.js"></script>
+<script defer src="../modules/shared/library-sync.js"></script>
 <script defer src="../modules/shared/shot-viewer.js"></script>
 <script defer src="../config.js"></script>
 <script defer src="../modules/shared/guide.js"></script>
@@ -24,6 +26,7 @@
 <script defer src="hub.js"></script>
 <script defer src="home.js"></script>
 <script defer src="import.js"></script>
+<script defer src="sync.js"></script>
 </head>
 <body>
 <header>
@@ -31,20 +34,43 @@
 <label><i data-icon="search"></i><input type="search" placeholder="Найти аниме" aria-label="Поиск по каталогу" maxlength="120" autocomplete="off"></label>
 <a id="shelf" href="#library"><i data-icon="list"></i>Библиотека</a>
 <a id="diaryLink" href="diary.html"><i data-icon="calendar"></i>Дневник</a>
-<a class="settings" href="../options/options.html" aria-label="Настройки" title="Настройки" data-icon="gear"></a>
-</header>
-<div class="hub-bar" role="group" aria-label="Управление Anime+">
+<div class="menu-wrap">
+<button class="settings" id="homeMenu" aria-label="Меню" title="Меню" aria-controls="homeMenuList" aria-expanded="false" data-icon="menu"></button>
+<div class="drop-menu" id="homeMenuList" hidden>
+<button role="switch" id="homeToggle" aria-label="Включить Anime+" aria-checked="true" disabled><span>Anime+ на сайтах</span><i></i></button>
+<hr>
 <button data-hub="sites"><i data-icon="tv"></i>Сайты</button>
 <button data-hub="shiki"><i data-icon="list"></i>Shikimori</button>
 <button data-hub="voices"><i data-icon="mic"></i>Озвучки<span id="voiceCount" hidden></span></button>
-<button data-hub="help">Помощь и отзывы</button>
-<button role="switch" id="homeToggle" aria-label="Включить Anime+" aria-checked="true" disabled><span>Anime+</span><i></i></button>
+<hr>
+<a href="../options/options.html"><i data-icon="gear"></i>Настройки</a>
+<button data-hub="help"><i data-icon="external"></i>Помощь и отзывы</button>
 </div>
+</div>
+</header>
 <p id="hubNotice" role="status"></p>
 <main>
+<div id="librarySync" class="library-sync" role="status" hidden></div>
 <section id="library" hidden>
-<a class="back" href="#">← На главную</a>
-<div class="shelf-heading"><h1>Моя библиотека</h1><button id="importToggle" aria-controls="importPanel" aria-expanded="false">Импорт из Shikimori</button></div>
+<div class="shelf-heading">
+<h1>Моя библиотека</h1><span id="shelfCount"></span><span id="syncState" role="status"></span>
+<div class="shelf-tools">
+<button id="filterToggle" aria-controls="extraFilters" aria-expanded="false">Фильтры</button>
+<div class="sort-group"><select id="sortShelf" aria-label="Сортировка библиотеки"></select><button id="sortDir" data-icon="arrow"></button></div>
+<div class="menu-wrap">
+<button id="shelfMenu" aria-label="Действия с библиотекой" title="Действия с библиотекой" aria-controls="shelfMenuList" aria-expanded="false" data-icon="dots"></button>
+<div class="drop-menu" id="shelfMenuList" hidden>
+<button id="pickMany" aria-pressed="false">Выбрать несколько</button>
+<button id="importToggle" aria-controls="importPanel" aria-expanded="false">Импорт из Shikimori</button>
+<div id="formatTools" hidden>
+<button id="getFormats" title="Запросить в Shikimori форматы тайтлов, которых нет в каталоге">Уточнить форматы</button>
+<small id="formatNote" role="status"></small>
+</div>
+<div id="syncMenu"></div>
+</div>
+</div>
+</div>
+</div>
 <section id="importPanel" hidden aria-label="Импорт из Shikimori">
 <p>Выберите список для копирования на это устройство. Ваши записи в Shikimori останутся без изменений.</p>
 <div class="import-actions">
@@ -61,10 +87,16 @@
 <button id="applyList" hidden>Сохранить выбранные</button>
 </section>
 <div id="filters" role="group" aria-label="Списки"></div>
+<div id="extraFilters" role="group" aria-label="Фильтры библиотеки" hidden>
 <div id="formats" role="group" aria-label="Формат аниме"></div>
-<div id="formatTools" hidden>
-<button id="getFormats" title="Запросить в Shikimori форматы тайтлов, которых нет в каталоге">Уточнить форматы</button>
-<small id="formatNote" role="status"></small>
+<div class="filter-row">
+<label>Годы <input id="yearFrom" type="number" min="1900" max="2100" placeholder="от" aria-label="Год выхода от"><span>–</span><input id="yearTo" type="number" min="1900" max="2100" placeholder="до" aria-label="Год выхода до"></label>
+<label>Рейтинг <select id="minScore"><option value="">любой</option><option value="9">от 9</option><option value="8">от 8</option><option value="7">от 7</option><option value="6">от 6</option><option value="-6">ниже 6</option></select></label>
+<label>Моя оценка <select id="myScore"><option value="">любая</option><option value="9">9–10</option><option value="7">7–8</option><option value="5">5–6</option><option value="1">1–4</option><option value="none">без оценки</option></select></label>
+</div>
+<p id="genreHint">Жанры. Нажмите, чтобы показать только их, ещё раз — чтобы скрыть такие тайтлы.</p>
+<div id="genreList"></div>
+<small id="infoNote" role="status"></small>
 </div>
 </section>
 <section id="start">
@@ -83,8 +115,8 @@
 <section id="recent" hidden><h2>Недавно смотрели</h2><div class="grid" id="historyGrid"></div>
 <button class="history-library" id="historyMore" aria-controls="historyGrid" aria-expanded="false" hidden>Вся история</button></section>
 <section id="personal" hidden>
-<div class="shelf-heading"><h2>Для вас</h2><button id="restore" hidden>Вернуть скрытые</button></div>
-<div class="personal-controls">
+<div class="shelf-heading"><h2>Для вас</h2><div class="personal-controls">
+<button id="restore" hidden>Вернуть скрытые</button>
 <select id="basedOn" aria-label="На чём основаны рекомендации">
 <option value="all">По вашим вкусам</option><option value="favorite">По избранному</option><option value="history">По недавним просмотрам</option>
 </select>
@@ -92,7 +124,7 @@
 <option value="">Все форматы</option><option value="tv">Сериалы</option><option value="movie">Фильмы</option><option value="ova">OVA</option><option value="ona">ONA</option>
 </select>
 <button id="nextPicks" hidden>Другие варианты</button>
-</div>
+</div></div>
 <div class="grid"></div><div id="personalNote" role="status"></div>
 </section>
 </section>
@@ -100,14 +132,15 @@
 <div class="results-head">
 <h2 id="title" aria-live="polite">Популярное</h2>
 <button id="clearFilters" hidden>Сбросить фильтры</button>
-<select id="sortShelf" aria-label="Сортировка библиотеки" hidden>
-<option value="recent">Сначала изменённые</option>
-<option value="name">По названию</option>
-<option value="year">По году выхода ↓</option>
-<option value="favorite">Сначала избранное</option>
-</select>
 </div>
 <div id="catalog" class="grid"></div>
+<div id="pickBar" role="group" aria-label="Действия с выбранными" hidden>
+<b id="pickCount" role="status"></b>
+<button id="pickAll"></button>
+<select id="pickStatus" aria-label="Сменить статус выбранных"><option value="">Сменить статус…</option></select>
+<button id="pickRemove">Убрать</button>
+<button id="pickDone">Готово</button>
+</div>
 <div class="paging"><small id="shownCount" role="status"></small><button id="more" hidden>Показать ещё</button><button id="toTop" hidden>Наверх ↑</button></div>
 </section>
 </main>

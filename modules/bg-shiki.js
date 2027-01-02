@@ -712,7 +712,7 @@ async function importRows(path,owner) {
 
 async function shikiImportPage({owner, status, importPage, withTitles}) {
     if (!importId(owner) || !Number.isSafeInteger(importPage) || importPage < 1 ||
-        !['watching','planned','completed','on_hold','dropped'].includes(status)) return {success:false,reason:'params'};
+        !['watching','rewatching','planned','completed','on_hold','dropped'].includes(status)) return {success:false,reason:'params'};
     const limit = withTitles ? SHIKI_ANIMES_PAGE : SHIKI_LIST_LIMIT;
     const path = withTitles ? `/api/users/${owner}/anime_rates?status=${status}` :
         `/api/v2/user_rates?user_id=${owner}&target_type=Anime&status=${status}`;
@@ -963,6 +963,11 @@ async function searchShikimoriAnime(query) {
     }));
 }
 
+/** Сбой библиотеки не должен мешать отметке серии */
+async function noteLibraryRate(owner, rate, anime) {
+    if (globalThis.libraryFromRate) await libraryFromRate(owner, rate, anime).catch(() => {});
+}
+
 async function updateShikiUserRate({ shikimoriId, episode, status, owner }) {
     const tokens = await getShikiTokens();
     if (!tokens.shiki_access_token || !tokens.shiki_user || !tokens.shiki_user.id) {
@@ -1001,6 +1006,7 @@ async function updateShikiUserRate({ shikimoriId, episode, status, owner }) {
         && targetStatus !== 'rewatching'
         && (parseInt(existingRate.episodes) || 0) >= epNumber;
     if (isNoop) {
+        await noteLibraryRate(userId, existingRate, anime);
         await bumpTodayCounter(targetId, epNumber, userId);
         return { success: true, noop: true, rate: existingRate };
     }
@@ -1032,6 +1038,7 @@ async function updateShikiUserRate({ shikimoriId, episode, status, owner }) {
 
     if (saveRes.ok) {
         const savedData = await saveRes.json();
+        await noteLibraryRate(userId, { ...savedData, target_id: targetId, status: savedData?.status || targetStatus }, anime);
         await bumpTodayCounter(targetId, epNumber, userId);
         return { success: true, rate: savedData };
     } else {
@@ -1302,6 +1309,7 @@ async function addShikiPlanned({ id }) {
     });
     if (!saveRes.ok) return { success: false, status: saveRes.status };
     await chrome.storage.session.remove([PICK_SEEN_KEY]).catch(() => {});
+    await noteLibraryRate(userId, { target_id: targetId, status: 'planned' }, await fetchShikimoriApi(`/api/animes/${targetId}`));
     return { success: true };
 }
 
@@ -1330,6 +1338,7 @@ async function setShikiScore({ id, score }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ user_rate: { user_id: userId, target_id: targetId, target_type: 'Anime', status: 'completed', score: cleanScore } })
         });
+    if (saveRes.ok) await noteLibraryRate(userId, { target_id: targetId, status: existing?.status || 'completed', score: cleanScore }, await fetchShikimoriApi(`/api/animes/${targetId}`));
     return saveRes.ok ? { success: true, score: cleanScore } : { success: false, status: saveRes.status };
 }
 

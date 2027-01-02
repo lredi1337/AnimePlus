@@ -1,5 +1,5 @@
 // background.js — Маршрутизатор фоновых сообщений и событий Chrome Extension
-importScripts('./moments/store.js', './schedule/voices.js', './credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/shared/diary.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
+importScripts('./moments/store.js', './schedule/voices.js', './credentials.js', './modules/shared/sites.js', './modules/shared/title-match.js', './modules/shared/kodik-marks.js', './modules/shared/schedule-core.js', './modules/shared/diary.js', './modules/shared/library.js', './modules/shared/library-sync.js', './modules/bg-diag.js', './modules/bg-cache.js', './modules/bg-shiki.js', './modules/bg-library.js', './modules/bg-franchise.js', './modules/bg-sites.js', './modules/bg-audio.js', './modules/bg-schedule.js', './modules/bg-random.js', './modules/bg-mirrors.js');
 
 // Хосты, к которым content-скрипты могут обращаться через fetch_shikimori.
 // Без белого списка обработчик был открытым прокси с правами расширения на любой URL
@@ -179,7 +179,7 @@ const MESSAGE_HANDLERS = {
     get_shikimori_anime_related: [(m) => getShikiRelated(m.id), () => ({ related: [] })],
     // Жанры тайтлов Топа для раскладок стилей (top/top.js): в списке рейтинга их нет. Не больше 50 за раз
     get_anime_genres: [(m) => getShikiGenres(Array.isArray(m.ids) ? m.ids.slice(0, 50) : []), () => ({})],
-    add_watch_history: [async (m) => { await addToWatchHistory(m.item); return { success: true }; }, () => ({ success: false })],
+    add_watch_history: [async (m) => { await addToWatchHistory(m.item); await libraryStarted(m.item).catch(() => {}); return { success: true }; }, () => ({ success: false })],
     clip_ranges: [async ({episode,season},sender)=>{
         const tab=sender.tab;
         if(!Number.isInteger(tab?.id)||!tab.url?.startsWith('https://'))return [];
@@ -274,6 +274,13 @@ const MESSAGE_HANDLERS = {
     shiki_import_titles: [shikiImportTitles, importFailure],
     home_search: [homeSearch, () => ({success:false})],
     library_formats: [libraryFormats, () => ({success:false})],
+    // Библиотека и список Shikimori (modules/bg-library.js)
+    library_changed: [(m, sender) => (isExtensionPage(sender) ? syncLibraryTitles(m.ids) : FORBIDDEN), failure],
+    library_removed: [(m, sender) => (isExtensionPage(sender) ? libraryRemoved(m.records) : FORBIDDEN), failure],
+    library_info: [(m, sender) => (isExtensionPage(sender) ? libraryInfo(m.ids) : FORBIDDEN), failure],
+    library_restore: [(m, sender) => (isExtensionPage(sender) ? restoreLibrary() : FORBIDDEN), failure],
+    library_sync: [(m, sender) => (isExtensionPage(sender) ? (m.auto ? syncLibraryIfOld(LIBRARY_AUTO_MS) : syncLibrary()) : FORBIDDEN), failure],
+    library_sync_push: [(m, sender) => (isExtensionPage(sender) ? allowLibraryPush(m.on) : FORBIDDEN), failure],
     // Дневник просмотра (modules/shared/diary.js): пишет учёт серий, убирает только страница дневника
     diary_add: [async (m) => { await updateStorageObject(AgDiary.KEY, (saved) => AgDiary.add(saved, m.item)); return { success: true }; }, failure],
     diary_remove: [async (m, sender) => {
@@ -289,6 +296,10 @@ const MESSAGE_HANDLERS = {
             await updateStorageObject('ag_finished_episodes_v1', rows => {
                 rows[Number(shikimoriId) + '#' + episode] = {ts:Date.now()};
             },{maxEntries:400}).catch(() => {});
+            const res = await syncShikiProgress({shikimoriId,episode,status});
+            // Ответ вкладке не ждёт: Shikimori может отвечать долго
+            if (!res.success) libraryFinished(shikimoriId,episode).catch(() => {});
+            return res;
         }
         return syncShikiProgress({shikimoriId,episode,status});
     }, failure]

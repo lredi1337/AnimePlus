@@ -244,7 +244,7 @@
             if (revision !== shelfRevision) return;
             $('count17').textContent = ' · ' + entries.length;
             box.replaceChildren();
-            if (!entries.length) box.textContent = 'Сохраняйте аниме из каталога Home без входа в аккаунт.';
+            if (!entries.length) box.textContent = 'Начните смотреть аниме, и оно появится здесь само.';
             for (const item of entries.slice(0,3)) {
                 const link = document.createElement('a');
                 link.href = '../home/home.html?anime=' + item.id + '#library';
@@ -267,6 +267,7 @@
             if (area === 'local' && window.AgLibrary.key in changes) shelf();
         });
     }
+    if (window.AgLibrarySync) window.AgLibrarySync.mount($('librarySync'), { onlyQuestion: true });
     init().catch(() => message('Не удалось загрузить историю.'));
     chrome.storage.onChanged?.addListener((changes,area) => {
         if (area === 'local' && changes.ag_voice_watches_v1) renderWatches(changes.ag_voice_watches_v1.newValue || []);

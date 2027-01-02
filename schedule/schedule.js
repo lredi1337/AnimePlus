@@ -391,7 +391,14 @@
             select.onchange = () => { if (select.value) update(select.value); };
             if (saved) {
                 const remove = h('button',{type:'button',class:'sch__remove'},'Убрать из библиотеки');
-                remove.onclick = () => update(null);
+                // Окно подтверждения браузер в кадре поверх сайта не показывает: спрашиваем самой кнопкой
+                remove.onclick = async () => {
+                    const { ag_library_sync_v1: sync } = await chrome.storage.local.get(['ag_library_sync_v1']);
+                    if (sync?.push !== true || remove.dataset.sure) return update(null);
+                    remove.dataset.sure = '1';
+                    remove.textContent = 'Убрать и из Shikimori? Нажмите ещё раз';
+                    return undefined;
+                };
                 panel.append(remove);
             }
             if (voice.value) {

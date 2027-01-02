@@ -1,13 +1,19 @@
-// Личная библиотека Anime+ хранится отдельно от кэша и списков Shikimori.
+// Личная библиотека Anime+. Пополняется с этих страниц, просмотром и списком Shikimori (modules/bg-library.js).
 (() => {
     'use strict';
     const key = 'ag_library_v1';
     const statuses = Object.freeze({
-        planned: 'Запланировано', watching: 'Смотрю', completed: 'Просмотрено',
+        planned: 'Запланировано', watching: 'Смотрю', rewatching: 'Пересматриваю', completed: 'Просмотрено',
         on_hold: 'Отложено', dropped: 'Брошено'
     });
     const valid = id => Number.isSafeInteger(Number(id)) && Number(id) > 0;
     const ordered = records => Object.values(records).sort((a,b) => b.updatedAt - a.updatedAt);
+
+    // Несколько вкладок и фон могут менять разные записи одновременно
+    const locked = save => {
+        const locks = globalThis.navigator?.locks;
+        return locks ? locks.request(key,save) : save();
+    };
 
     async function read() {
         const data = await chrome.storage.local.get([key]);
@@ -22,26 +28,64 @@
     async function change(item, patch) {
         if (!valid(item.id)) throw new Error('Missing title ID');
         const id = Number(item.id);
+        if (patch === null) return remove([id]);
         const save = async () => {
             const records = { ...await read() };
-            if (patch === null) delete records[id];
-            else {
-                const old = records[id];
-                const status = patch.status ?? old?.status ?? 'planned';
-                if (!Object.hasOwn(statuses,status)) throw new Error('Unknown list');
-                records[id] = {
-                    id, ru: item.ru || item.russian || item.en || item.name || old?.ru || '',
-                    en: item.en || item.name || old?.en || '',
-                    poster:item.poster || old?.poster || '', year:item.year || old?.year || null,
-                    kind:item.kind || old?.kind || '',
-                    status, favorite: Boolean(patch.favorite ?? old?.favorite), updatedAt:Date.now()
-                };
-            }
+            const old = records[id];
+            const status = patch.status ?? old?.status ?? 'planned';
+            if (!Object.hasOwn(statuses,status)) throw new Error('Unknown list');
+            records[id] = {
+                id, ru: item.ru || item.russian || item.en || item.name || old?.ru || '',
+                en: item.en || item.name || old?.en || '',
+                poster:item.poster || old?.poster || '', year:item.year || old?.year || null,
+                kind:item.kind || old?.kind || '',
+                status, favorite: Boolean(patch.favorite ?? old?.favorite), updatedAt:Date.now()
+            };
             await chrome.storage.local.set({[key]:records});
             return records;
         };
-        // Несколько вкладок Home могут менять разные записи одновременно.
-        return navigator.locks ? navigator.locks.request(key, save) : save();
+        const records = await locked(save);
+        // Отправку в Shikimori решает фон (modules/bg-library.js): он знает, разрешил ли её зритель
+        tell({action:'library_changed',ids:[id]});
+        return records;
+    }
+
+    const tell = message => chrome.runtime?.sendMessage?.(message)?.catch?.(() => {});
+
+    /** Убрать тайтлы. Из Shikimori их уберёт фон, он же хранит убранное для «Вернуть» */
+    async function remove(ids) {
+        const gone = [];
+        const records = await locked(async () => {
+            const all = { ...await read() };
+            for (const id of ids) {
+                if (!all[id]) continue;
+                gone.push(all[id]);
+                delete all[id];
+            }
+            if (gone.length) await chrome.storage.local.set({[key]:all});
+            return all;
+        });
+        if (gone.length) tell({action:'library_removed',records:gone});
+        return records;
+    }
+
+    /** Один статус сразу многим тайтлам */
+    async function setStatus(ids,status) {
+        if (!Object.hasOwn(statuses,status)) throw new Error('Unknown list');
+        const changed = [];
+        const records = await locked(async () => {
+            const all = { ...await read() };
+            for (const id of ids) {
+                if (!all[id] || all[id].status === status) continue;
+                const { started, check, ...record } = all[id];
+                all[id] = { ...record, status, updatedAt:Date.now() };
+                changed.push(Number(id));
+            }
+            if (changed.length) await chrome.storage.local.set({[key]:all});
+            return all;
+        });
+        if (changed.length) tell({action:'library_changed',ids:changed});
+        return records;
     }
 
     // Применяем только показанные в предпросмотре изменения одним сохранением.
@@ -68,7 +112,7 @@
             if (count) await chrome.storage.local.set({[key]:records});
             return count;
         };
-        return navigator.locks ? navigator.locks.request(key, save) : save();
+        return locked(save);
     }
 
     async function fillFormats(items) {
@@ -83,7 +127,7 @@
             }
             if (changed) await chrome.storage.local.set({[key]:records});
         };
-        return navigator.locks ? navigator.locks.request(key,save) : save();
+        return locked(save);
     }
 
     // Старая версия могла записать несколько серий с одинаковым временем.
@@ -102,5 +146,5 @@
         return latest;
     }
 
-    window.AgLibrary = { key, statuses, valid, ordered, read, change, importList, fillFormats, latestProgress };
+    globalThis.AgLibrary = { key, statuses, valid, ordered, read, locked, change, remove, setStatus, importList, fillFormats, latestProgress };
 })();

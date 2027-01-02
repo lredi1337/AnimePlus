@@ -1,0 +1,21 @@
+/* Блок «Синхронизация с Shikimori» в Home и вопрос о переносе в окне расширения (library-sync.js) */
+.library-sync{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 16px;font-size:14px;line-height:1.4;color:var(--ap-text-2)}
+.library-sync[hidden]{display:none}
+.library-sync p{margin:0;min-width:0}
+.library-sync b{flex-basis:100%;font-size:16px;color:var(--ap-text);overflow-wrap:anywhere}
+html .library-sync.library-sync label{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;cursor:pointer;box-shadow:none;transform:none;min-width:0}
+.library-sync input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--ap-accent)}
+.library-sync button{font:inherit;font-weight:600;padding:8px 13px;cursor:pointer;color:var(--ap-text);background:var(--ap-raised);border:var(--ap-bw,1px) solid var(--ap-line);border-radius:var(--ap-radius)}
+.library-sync button:hover{border-color:var(--ap-accent)}
+.library-sync .is-main{background:var(--ap-accent);border-color:var(--ap-accent);color:var(--ap-on-accent)}
+.library-sync :disabled{opacity:.6;cursor:default}
+.library-sync-actions{display:flex;flex-wrap:wrap;gap:8px}
+.library-sync.is-question{padding:16px 18px;background:var(--ap-surface);border:var(--ap-bw,1px) solid var(--ap-accent);border-radius:var(--ap-radius-lg)}
+.library-sync.is-question p{flex-basis:100%}
+/* На главной странице Home остаётся только вопрос, состояние видно в библиотеке */
+main:has(> #library[hidden]) > .library-sync:not(.is-question){display:none}
+#extBody > .library-sync{margin:8px 14px}
+/* В меню библиотеки: столбиком, без рамок */
+.library-sync.is-menu{display:grid;gap:2px;margin:6px 0 0;padding-top:8px;border-top:1px solid var(--ap-line)}
+.library-sync.is-menu p{padding:6px 12px;font-size:13px}
+html .library-sync.library-sync.is-menu label{padding:8px 12px;font-size:14px;color:var(--ap-text)}

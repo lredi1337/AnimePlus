@@ -1,6 +1,6 @@
 (() => {
     'use strict';
-    const { AgSites, AgGuideFox, AgPick, AgUI, AgLibrary } = window;
+    const { AgSites, AgGuideFox, AgPick, AgUI, AgLibrary, AgLibrarySync } = window;
     const $ = selector => document.querySelector(selector);
     const local = window.chrome?.storage?.local;
     const hiddenKey = 'ag_home_hidden_v1';
@@ -24,6 +24,11 @@
         if (kind.startsWith('tv_')) return 'tv';
         return Object.hasOwn(badges,kind) ? kind : 'other';
     }
+    const label = (button,text,count) => {
+        const number = document.createElement('small');
+        number.textContent = count;
+        button.replaceChildren(text + ' ',number);
+    };
     for (const key of Object.keys(formats)) {
         const button = document.createElement('button');
         button.dataset.format = key;
@@ -49,6 +54,150 @@
         }
         index = {library,catalog,groups,unknown,extra};
         return index;
+    }
+    // Рейтинг, жанры, годы: из каталога подбора, а чего там нет — из Shikimori через фон
+    const infoKey = 'ag_title_info_v1', viewKey = 'ag_home_shelf_v1';
+    let titleInfo = {}, myScores = {}, infoRunning = false, infoFailed = false;
+    const infoOf = id => {
+        const known = catalog.byId?.get(Number(id));
+        if (!known) return titleInfo[id];
+        known.genreTexts ||= [...known.genres].map(g => catalog.genreNames[g]).filter(Boolean);
+        return {score:known.score,eps:known.eps,year:known.year,genres:known.genreTexts};
+    };
+    const yearOf = t => Number(t.year || library[t.id]?.year || infoOf(t.id)?.year) || 0;
+    const byName = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+    // dir — направление при первом выборе, names — подписи кнопки: [по убыванию, по возрастанию]
+    const sorts = {
+        recent:{label:'По дате изменения',dir:-1,names:['Сначала новые','Сначала старые'],value:t => library[t.id].updatedAt},
+        name:{label:'По названию',dir:1,names:['Я → А','А → Я']},
+        year:{label:'По году выхода',dir:-1,names:['Сначала новые','Сначала старые'],value:yearOf},
+        score:{label:'По рейтингу Shikimori',dir:-1,names:['Сначала высокий','Сначала низкий'],value:t => infoOf(t.id)?.score},
+        mine:{label:'По моей оценке',dir:-1,names:['Сначала высокая','Сначала низкая'],value:t => myScores[t.id]},
+        eps:{label:'По числу серий',dir:-1,names:['Сначала длинные','Сначала короткие'],value:t => infoOf(t.id)?.eps},
+        favorite:{label:'По избранному',dir:-1,names:['Избранное сверху','Избранное внизу'],value:t => library[t.id].favorite ? 2 : 1}
+    };
+    const view = {sort:'recent',dirs:{}};
+    const direction = () => view.dirs[view.sort] || sorts[view.sort].dir;
+    for (const [value,{label}] of Object.entries(sorts)) $('#sortShelf').add(new Option(label,value));
+    function sorted(list) {
+        const {value} = sorts[view.sort], dir = direction();
+        if (!value) return [...list].sort((a,b) => dir * byName.compare(title(a),title(b)));
+        // Неизвестное всегда в конце, в какую бы сторону ни сортировали
+        const keyed = list.map(t => [t,Number(value(t)) || 0]);
+        return keyed.sort((a,b) => !a[1] || !b[1] ? Number(!a[1]) - Number(!b[1]) : dir * (a[1] - b[1])).map(([t]) => t);
+    }
+    function paintSort() {
+        $('#sortShelf').value = view.sort;
+        const down = direction() < 0, text = sorts[view.sort].names[down ? 0 : 1];
+        $('#sortDir').classList.toggle('is-up',!down);
+        $('#sortDir').title = text + '. Нажмите, чтобы перевернуть';
+        $('#sortDir').setAttribute('aria-label',text + '. Перевернуть порядок');
+    }
+    function setSort(sort,dir) {
+        view.sort = sort;
+        if (dir) view.dirs[sort] = dir;
+        paintSort();
+        local?.set({[viewKey]:view})?.catch?.(() => {});
+        search({keepPage:true});
+    }
+
+    // Жанры: 1 — только с ним, -1 — без него
+    const genres = new Map();
+    let allGenres = false;
+    const limits = ['yearFrom','yearTo','minScore','myScore'];
+    const limit = id => $('#' + id).value;
+    const extraCount = () => genres.size + Number(!!(limit('yearFrom') || limit('yearTo'))) + Number(!!limit('minScore')) + Number(!!limit('myScore'));
+    function passes(t) {
+        const info = infoOf(t.id);
+        for (const [name,want] of genres) if ((want > 0) !== !!info?.genres?.includes(name)) return false;
+        const from = Number(limit('yearFrom')), to = Number(limit('yearTo')), year = yearOf(t);
+        if (from && !(year >= from) || to && !(year && year <= to)) return false;
+        const min = Number(limit('minScore')), score = info?.score || 0;
+        if (min > 0 && score < min || min < 0 && !(score && score < -min)) return false;
+        const mine = limit('myScore'), own = myScores[t.id] || 0;
+        if (mine === 'none') return !own;
+        return !mine || own >= Number(mine) && own <= (mine === '1' ? 4 : Number(mine) + 1);
+    }
+    function clearExtra() {
+        genres.clear();
+        for (const id of limits) $('#' + id).value = '';
+    }
+    function paintFilters() {
+        const n = extraCount() + Number(format !== 'all'), open = $('#filterToggle').getAttribute('aria-expanded') === 'true';
+        $('#filterToggle').textContent = 'Фильтры' + (n ? ' · ' + n : '');
+        $('#filterToggle').classList.toggle('is-on',n > 0);
+        $('#extraFilters').hidden = !open || !onShelf();
+        if ($('#extraFilters').hidden) return;
+        const total = {}, here = {};
+        for (const t of shelfIndex().groups.all.items) for (const g of infoOf(t.id)?.genres || []) total[g] = (total[g] || 0) + 1;
+        for (const t of results) for (const g of infoOf(t.id)?.genres || []) here[g] = (here[g] || 0) + 1;
+        const names = Object.keys(total).sort((a,b) => total[b] - total[a] || byName.compare(a,b));
+        const visible = allGenres ? names : names.filter((g,i) => i < 12 || genres.has(g));
+        const focused = document.activeElement?.dataset?.genre;
+        $('#genreList').replaceChildren(...visible.map(name => {
+            const button = document.createElement('button'), want = genres.get(name) || 0;
+            button.dataset.genre = name;
+            button.dataset.want = want;
+            button.textContent = (want < 0 ? 'без: ' : '') + name + (want < 0 ? '' : ' · ' + (here[name] || 0));
+            button.setAttribute('aria-pressed',want < 0 ? 'mixed' : String(want > 0));
+            button.disabled = !want && !here[name];
+            button.onclick = () => {
+                if (!want) genres.set(name,1);
+                else if (want > 0) genres.set(name,-1);
+                else genres.delete(name);
+                search();
+            };
+            return button;
+        }));
+        if (names.length > 12) {
+            const more = document.createElement('button');
+            more.id = 'moreGenres';
+            more.textContent = allGenres ? 'Свернуть' : 'Все жанры · ' + names.length;
+            more.onclick = () => { allGenres = !allGenres; paintFilters(); };
+            $('#genreList').append(more);
+        }
+        if (focused) [...$('#genreList').children].find(b => b.dataset.genre === focused)?.focus();
+    }
+    $('#filterToggle').onclick = () => {
+        const open = $('#filterToggle').getAttribute('aria-expanded') !== 'true';
+        $('#filterToggle').setAttribute('aria-expanded',String(open));
+        paintFilters();
+    };
+    for (const id of limits) $('#' + id).oninput = () => search();
+    $('#sortShelf').onchange = e => setSort((e?.target || $('#sortShelf')).value);
+    $('#sortDir').onclick = () => setSort(view.sort,-direction());
+    paintSort();
+
+    async function loadRatings() {
+        if (infoRunning || infoFailed || !onShelf() || !catalog.length) return;
+        const wanted = Object.keys(library).filter(id => !catalog.byId?.has(Number(id)) && !(Date.now() - titleInfo[id]?.ts < 30 * 86400000)).map(Number);
+        if (!wanted.length) return;
+        infoRunning = true;
+        try {
+            for (let i=0;i<wanted.length;i+=50) {
+                $('#infoNote').textContent = 'Загружаем рейтинги и жанры · ' + i + ' из ' + wanted.length;
+                const reply = await chrome.runtime.sendMessage({action:'library_info',ids:wanted.slice(i,i+50)});
+                if (!reply?.success) throw new Error('No info');
+                titleInfo = (await local.get([infoKey]))[infoKey] || {};
+                if (onShelf()) search({keepPage:true});
+            }
+            $('#infoNote').textContent = '';
+        } catch {
+            // Повторим при следующем открытии страницы
+            infoFailed = true;
+            $('#infoNote').textContent = 'Shikimori не ответил: рейтинги и жанры есть не у всех тайтлов.';
+        } finally { infoRunning = false; }
+    }
+    async function loadView() {
+        const data = await local?.get([infoKey,viewKey,AgLibrarySync.KEY]).catch(() => null) || {};
+        titleInfo = data[infoKey] || {};
+        myScores = data[AgLibrarySync.KEY]?.scores || {};
+        const saved = data[viewKey];
+        if (Object.hasOwn(sorts,saved?.sort || '')) {
+            view.sort = saved.sort;
+            for (const [key,dir] of Object.entries(saved.dirs || {})) if (Object.hasOwn(sorts,key) && Math.abs(dir) === 1) view.dirs[key] = dir;
+        }
+        paintSort();
     }
     const missingFormats = () => shelfIndex().unknown;
     $('#getFormats').onclick = async () => {
@@ -141,8 +290,83 @@
     $('#save').onclick = () => save({status:'planned'});
     $('#status').onchange = e => save({status:e.target.value});
     $('#favorite').onclick = () => save({favorite:!library[selected.id]?.favorite});
-    $('#remove').onclick = () => {
-        if (window.confirm('Убрать «' + title(selected) + '» из локальной библиотеки? История сохранится.')) save(null);
+    async function confirmRemoval(what,many) {
+        const out = await AgLibrarySync.sendsOut().catch(() => false);
+        return window.confirm(out ? 'Убрать ' + what + ' из библиотеки и из вашего списка Shikimori? Оценка и просмотренные серии там тоже удалятся. Вернуть можно в течение суток.' :
+            'Убрать ' + what + ' из библиотеки? История сохранится. Если ' + (many ? 'эти тайтлы есть' : 'тайтл есть') + ' в Shikimori, там ничего не изменится.');
+    }
+    $('#remove').onclick = async () => {
+        const item = selected;
+        if (await confirmRemoval('«' + title(item) + '»') && selected === item) save(null);
+    };
+
+    // Чистка библиотеки: нажатие отмечает тайтл, с Shift — все подряд от прошлого нажатия
+    const picked = new Set();
+    let picking = false, lastPicked = null;
+    for (const [value,label] of Object.entries(AgLibrary.statuses)) $('#pickStatus').add(new Option(label,value));
+    function markPicked() {
+        const active = picking && onShelf();
+        for (const id of picked) if (!library[id]) picked.delete(id);
+        $('#catalog').classList.toggle('is-picking',active);
+        for (const node of $('#catalog').children) {
+            if (active) node.setAttribute('aria-pressed',String(picked.has(Number(node.dataset.id))));
+            else node.removeAttribute('aria-pressed');
+        }
+        $('#pickMany').disabled = readFailed;
+        $('#pickMany').setAttribute('aria-pressed',String(active));
+        $('#pickBar').hidden = !active;
+        if (!active) return;
+        const here = results.filter(t => picked.has(Number(t.id))).length;
+        const away = picked.size - here;
+        $('#pickCount').textContent = 'Выбрано: ' + picked.size + (away ? ' (в других списках: ' + away + ')' : '');
+        const all = results.length > 0 && here === results.length;
+        $('#pickAll').textContent = all ? 'Снять выделение' : 'Выбрать все в списке · ' + results.length;
+        $('#pickAll').disabled = !results.length;
+        $('#pickStatus').disabled = $('#pickRemove').disabled = !picked.size;
+    }
+    function setPicking(on) {
+        picking = on;
+        lastPicked = null;
+        picked.clear();
+        markPicked();
+    }
+    $('#pickMany').onclick = () => setPicking(!picking);
+    $('#pickDone').onclick = () => setPicking(false);
+    $('#pickAll').onclick = () => {
+        const all = results.every(t => picked.has(Number(t.id)));
+        for (const t of results) picked[all ? 'delete' : 'add'](Number(t.id));
+        markPicked();
+    };
+    $('#catalog').addEventListener('click',e => {
+        const node = picking && onShelf() && e.target.closest('[data-id]');
+        if (!node) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const id = Number(node.dataset.id), on = !picked.has(id);
+        const ids = results.map(t => Number(t.id));
+        const from = e.shiftKey ? ids.indexOf(lastPicked) : -1, to = ids.indexOf(id);
+        for (const one of from < 0 ? [id] : ids.slice(Math.min(from,to),Math.max(from,to)+1)) picked[on ? 'add' : 'delete'](one);
+        lastPicked = id;
+        markPicked();
+    },true);
+    async function changePicked(run) {
+        try {
+            const records = await run([...picked]);
+            ++revisionLibrary;
+            library = records;
+            picked.clear();
+            recommend();
+            search({keepPage:true});
+        } catch { $('#pickCount').textContent = 'Не удалось сохранить. Попробуйте ещё раз.'; }
+    }
+    $('#pickStatus').onchange = e => {
+        const status = e.target.value;
+        e.target.value = '';
+        if (status && picked.size) changePicked(ids => AgLibrary.setStatus(ids,status));
+    };
+    $('#pickRemove').onclick = async () => {
+        const n = picked.size;
+        if (await confirmRemoval(n + ' ' + AgLibrarySync.plural(n,'тайтл','тайтла','тайтлов'),true)) changePicked(ids => AgLibrary.remove(ids));
     };
     for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = AgUI.icon(node.dataset.icon, 21);
 
@@ -619,7 +843,13 @@
             node.querySelector('small').append(label);
             return node;
         }
-        const detail = [badges[formatOf(saved)],item.year,AgLibrary.statuses[saved.status]].filter(Boolean).join(' · ');
+        // По чему сортируем, то и видно на карточке. Сериал и «Просмотрено» — обычный случай, их не подписываем
+        const info = infoOf(item.id);
+        const extra = view.sort === 'score' ? info?.score > 0 && '★ ' + Number(info.score).toFixed(2) :
+            view.sort === 'mine' ? myScores[item.id] && 'Моя ' + myScores[item.id] :
+                view.sort === 'eps' ? info?.eps > 0 && info.eps + ' сер.' : '';
+        const detail = [extra,formatOf(saved) !== 'tv' && badges[formatOf(saved)],yearOf(item),
+            !['completed',filter].includes(saved.status) && AgLibrary.statuses[saved.status]].filter(Boolean).join(' · ');
         const text = (saved.favorite ? '♥  ' : '') + detail;
         const signature = JSON.stringify([item.ru,item.en,item.poster,item.year,text]);
         if (previous && cardSignatures.get(previous) === signature) return previous;
@@ -657,11 +887,11 @@
         $('#more').textContent = 'Показать ещё ' + Math.min(12,remaining);
         $('#shownCount').textContent = results.length > 12 ? 'Показано ' + shown + ' из ' + results.length : '';
         $('#toTop').hidden = shown <= 12;
+        markPicked();
     }
-    const byName = new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
-    $('#sortShelf').onchange = () => search({keepPage:true});
     $('#clearFilters').onclick = () => {
-        filter = format = 'all';
+        format = 'all';
+        clearExtra();
         $('input').value = '';
         search();
         $('input').focus();
@@ -714,25 +944,35 @@
         $('#catalog').toggleAttribute('data-ranked',!q && !shelf);
         if (!shelf && !q) recommend();
         $('#library').hidden = !shelf;
-        $('#sortShelf').hidden = !shelf;
-        $('#clearFilters').hidden = !shelf || (!q && filter === 'all' && format === 'all');
+        const extra = shelf && extraCount() > 0;
+        const narrowed = !!q || format !== 'all' || extra;
+        $('#clearFilters').hidden = !shelf || !narrowed;
         $('#shelf').setAttribute('aria-current', shelf ? 'page' : 'false');
         $('input').placeholder = shelf ? 'Найти в библиотеке' : 'Найти аниме';
         $('input').setAttribute('aria-label',$('input').placeholder);
         let pool = catalog;
         if (shelf) {
             const {groups,unknown} = shelfIndex();
+            const fits = extra ? new Set(groups.all.items.filter(passes)) : null;
             for (const button of $('#filters').children) {
                 const k = button.dataset.list;
                 button.setAttribute('aria-pressed',String(k === filter));
-                button.textContent = lists[k] + ' · ' + groups[k].items.length;
+                const total = groups[k].items.length;
+                // Пустые списки не показываем
+                button.hidden = k !== 'all' && k !== filter && !total;
+                label(button,lists[k],fits ? groups[k].items.filter(t => fits.has(t)).length : total);
             }
-            const {items,counts} = groups[filter];
+            let {items,counts} = groups[filter];
+            if (fits) {
+                items = items.filter(t => fits.has(t));
+                counts = {};
+                for (const t of items) counts[formatOf(library[t.id])] = (counts[formatOf(library[t.id])] || 0) + 1;
+            }
             for (const button of $('#formats').children) {
                 const key = button.dataset.format;
-                button.hidden = ['other','unknown'].includes(key) && !counts[key] && key !== format;
+                button.hidden = key !== 'all' && !counts[key] && key !== format;
                 button.setAttribute('aria-pressed',String(key === format));
-                button.textContent = formats[key] + ' · ' + (key === 'all' ? items.length : counts[key] || 0);
+                label(button,formats[key],key === 'all' ? items.length : counts[key] || 0);
             }
             const missing = unknown.length;
             if (!$('#getFormats').disabled) {
@@ -745,18 +985,14 @@
         results = q ? pool.filter(t => t.names.some(s => s.includes(q)))
             .sort((a,b) => Number(b.names.some(s => s.startsWith(q))) - Number(a.names.some(s => s.startsWith(q)))) : pool;
         if (shelf) {
-            const order = $('#sortShelf').value;
-            if (order !== 'recent') {
-                results = [...results].sort((a,b) => {
-                    if (order === 'name') return byName.compare(title(a),title(b));
-                    if (order === 'year') return Number(b.year || 0)-Number(a.year || 0);
-                    return Number(!!library[b.id].favorite)-Number(!!library[a.id].favorite);
-                });
-            }
-            $('#title').textContent = readFailed ? 'Не удалось загрузить библиотеку' : results.length ? 'В списке · ' + results.length :
-                q ? 'Совпадений нет' : format !== 'all' ? 'В этом списке нет тайтлов выбранного формата' :
-                    filter === 'all' ? 'Откройте аниме в каталоге и нажмите «В библиотеку»' : 'В этом списке пока пусто';
+            results = sorted(results);
+            $('#shelfCount').textContent = shelfIndex().groups.all.items.length || '';
+            $('#title').textContent = readFailed ? 'Не удалось загрузить библиотеку' : results.length ? 'Найдено · ' + results.length :
+                q ? 'Совпадений нет' : extra ? 'Под эти фильтры ничего не подходит' : format !== 'all' ? 'В этом списке нет тайтлов выбранного формата' :
+                    filter === 'all' ? 'Начните смотреть аниме, и оно появится здесь само. Или добавьте из каталога кнопкой «В библиотеку»' : 'В этом списке пока пусто';
         } else $('#title').textContent = !q ? word('popular','Популярное') : results.length ? 'Найдено в каталоге · ' + results.length : 'В каталоге ничего не найдено';
+        // В библиотеке заголовок списка нужен, только когда что-то отобрано или показать нечего
+        $('.results-head').hidden = shelf && !narrowed && results.length > 0;
         if (!shelf && q.length >= 2) expandSearch(q,searchVersion);
         if (shelf && $('#catalog').firstElementChild?.dataset.id) updateVisible(count);
         else {
@@ -764,6 +1000,8 @@
             $('#catalog').replaceChildren();
             more(count);
         }
+        paintFilters();
+        if (shelf) loadRatings();
         if (retain && window.scrollY !== y) window.scrollTo(0,y);
     }
 
@@ -803,7 +1041,7 @@
     $('#more').onclick = () => more();
     speak();
     AgSites.ready.then(async () => {
-        await Promise.all([refresh(),loadLibrary()]);
+        await Promise.all([refresh(),loadView(),loadLibrary()]);
         const params = new URLSearchParams(location.search);
         // Ссылка на карточку не заполняет поиск: q нужен ей только на случай неудачи
         $('input').value = params.has('anime') || params.has('name') ? '' : (params.get('q') || '').slice(0,120);
@@ -812,11 +1050,19 @@
             $('input').value = '';
             filter = 'all';
             format = 'all';
+            picking = false;
+            picked.clear();
+            clearExtra();
             search();
         });
         window.chrome?.storage?.onChanged?.addListener((changes, area) => {
             if (area === 'local' && keys.some(k => k in changes)) refresh();
             if (area === 'local' && AgLibrary.key in changes) loadLibrary();
+            const scores = area === 'local' && changes[AgLibrarySync.KEY]?.newValue?.scores;
+            if (scores && JSON.stringify(scores) !== JSON.stringify(myScores)) {
+                myScores = scores;
+                if (onShelf()) search({keepPage:true});
+            }
         });
         try {
             const data = await fetch('../pick/catalog.json').then(r => r.json());

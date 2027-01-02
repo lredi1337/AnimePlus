@@ -10,7 +10,7 @@
     const MAX_FILE = 5 * 1024 * 1024;
     const HISTORY_MAX = 5;                        // как в modules/bg-shiki.js
     const PROGRESS_MAX = 400, SEEN_MAX = 300, VOICES_MAX = 300;
-    const STATUSES = ['planned', 'watching', 'completed', 'on_hold', 'dropped'];
+    const STATUSES = ['planned', 'watching', 'rewatching', 'completed', 'on_hold', 'dropped'];
 
     const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
     const isTime = (v) => Number.isFinite(v) && v >= 0;

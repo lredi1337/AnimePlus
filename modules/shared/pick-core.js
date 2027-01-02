@@ -563,7 +563,7 @@
         const signals = new Map();
         for (const row of Object.values(records)) {
             const weight = row.status === 'dropped' ? -1 : row.favorite ? 3 :
-                row.status === 'completed' ? 1.6 : row.status === 'watching' ? 1.4 : 0;
+                ['completed','rewatching'].includes(row.status) ? 1.6 : row.status === 'watching' ? 1.4 : 0;
             if (weight) signals.set(Number(row.id),{weight,ts:row.updatedAt || 0});
         }
         for (const row of history) {

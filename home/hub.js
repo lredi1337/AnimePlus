@@ -12,6 +12,29 @@
         if(cls)node.className=cls;
         return node;
     };
+    // Выпадающие меню шапки и библиотеки: щелчок мимо и Esc закрывают. Переключатели меню не закрывают
+    for(const button of document.querySelectorAll('.menu-wrap>button')){
+        const list=button.nextElementSibling;
+        const open=on=>{
+            list.hidden=!on;
+            button.setAttribute('aria-expanded',String(on));
+        };
+        button.onclick=()=>{
+            open(list.hidden);
+            if(!list.hidden)list.querySelector('button:enabled,a')?.focus({preventScroll:true});
+        };
+        document.addEventListener('click',e=>{
+            if(list.hidden||button.contains(e.target))return;
+            const item=list.contains(e.target)?e.target.closest('button,a,label'):null;
+            if(!list.contains(e.target)||item?.matches('[data-hub],a,#pickMany,#importToggle'))open(false);
+        },true);
+        button.parentElement.addEventListener('keydown',e=>{
+            if(e.key!=='Escape'||list.hidden)return;
+            e.stopPropagation();
+            open(false);
+            button.focus();
+        });
+    }
     const link=(text,url)=>{
         const a=el('a',text);
         a.href=url;
