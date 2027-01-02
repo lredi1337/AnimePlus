@@ -166,9 +166,10 @@ test('неделя расписания: серии со сведениями о
 test('неделя расписания: вышедшие целиком в этом сезоне остаются, хотя в календаре их уже нет', async () => {
     const d = new Date();
     const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    // Премьера тоже сегодня: начавшийся раньше тайтл в первые две недели сезона законно относится к прошлому
     const todayDate = iso(d);
     const lastSeason = iso(new Date(d.getFullYear(), d.getMonth() - d.getMonth() % 3, -20));
-    const anime = (id, extra = {}) => ({ id: String(id), name: `Name ${id}`, russian: `Рус ${id}`, kind: 'tv', status: 'released', episodes: 12, episodesAired: 12, duration: 24, rating: 'pg_13', score: 7, airedOn: { date: '2024-01-01' }, releasedOn: { date: todayDate }, poster: { mainUrl: `https://shikimori.io/m/${id}.webp` }, genres: [], japanese: 'かな', ...extra });
+    const anime = (id, extra = {}) => ({ id: String(id), name: `Name ${id}`, russian: `Рус ${id}`, kind: 'tv', status: 'released', episodes: 12, episodesAired: 12, duration: 24, rating: 'pg_13', score: 7, airedOn: { date: todayDate }, releasedOn: { date: todayDate }, poster: { mainUrl: `https://shikimori.io/m/${id}.webp` }, genres: [], japanese: 'かな', ...extra });
     let network = true;
     const gql = (url, options) => {
         const { query } = JSON.parse(options.body);
